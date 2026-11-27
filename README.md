@@ -1,2 +1,107 @@
-# expagent
-🧪 [WIP] Agentic AI analyst for A/B testing in two-sided marketplaces: planner, SQL, stats and critic agents, evaluated against a ground-truth simulator
+<div align="center">
+
+# 🧪 ExpAgent
+
+### An agentic AI analyst for A/B testing in two-sided marketplaces
+
+*Plan → Query → Analyze → Critique → Decide. Built so experiments aren't bottlenecked on one data scientist.*
+
+![Status](https://img.shields.io/badge/status-design%20phase-orange)
+![Python](https://img.shields.io/badge/python-3.11+-blue)
+![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-purple)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+</div>
+
+---
+
+> 🚧 **Work in progress.** This repo is in the **design phase**. The architecture and evaluation plan are below. Implementation starts with the marketplace simulator (Milestone 1). Follow along via the [roadmap](#-roadmap).
+
+## Why this exists
+
+In ride-hailing and other two-sided marketplaces, almost every product decision (pricing, incentives, referral rewards, matching logic) goes through an A/B test. The hard part is rarely the t-test. It's everything around it:
+
+- choosing the right **primary and guardrail metrics**, and sizing the test with a **power analysis**
+- catching **sample ratio mismatch (SRM)**, novelty effects and broken randomization early
+- handling **interference** between riders and drivers, which breaks the independence assumption behind standard tests
+- applying **variance reduction (CUPED)** and **sequential testing**, so tests end sooner without peeking bias
+- writing a **decision memo** that a PM can act on
+
+ExpAgent is a multi-agent system that handles this workflow from start to finish. A **critic agent** is built in to push back on bad statistics the way a senior data scientist would.
+
+## Architecture (planned)
+
+```mermaid
+flowchart LR
+    U[PM / DS question] --> P[🧭 Planner Agent]
+    P -->|design spec| D[🗄️ Data Agent]
+    D -->|validated dataset| A[📊 Analyst Agent]
+    A -->|results + diagnostics| C[🧐 Critic Agent]
+    C -->|reject / revise| A
+    C -->|approve| R[📝 Reporter Agent]
+    R --> M[Decision memo]
+
+    subgraph Tools
+      T1[(DuckDB / SQL warehouse)]
+      T2[Stats toolkit<br/>power · CUPED · SRM · sequential]
+      T3[Metric catalog]
+    end
+    D -.-> T1
+    A -.-> T2
+    P -.-> T3
+```
+
+| Agent | Responsibility | Key tools |
+|---|---|---|
+| **Planner** | Turns a hypothesis into a test design: metrics, unit of randomization, MDE, sample size, duration | Metric catalog, power calculator |
+| **Data** | Writes and validates SQL. Runs read-only queries with schema-aware guardrails | DuckDB, SQL linter, row-count checks |
+| **Analyst** | Runs SRM checks, CUPED, sequential tests, segment-level (heterogeneous) effects | `statsmodels`, `scipy`, custom stats module |
+| **Critic** | Flags p-hacking, underpowered reads, multiple-comparison issues, interference and novelty effects | Rule checks + LLM-as-judge |
+| **Reporter** | Writes a ship / don't-ship / iterate memo with confidence intervals and caveats | Templates, charts |
+
+## How it will be evaluated
+
+An agent that sounds confident but gets the statistics wrong is worse than no agent at all, so evaluation is a first-class part of the project.
+
+1. **Synthetic marketplace simulator.** Generates rider and driver sessions with **known ground-truth treatment effects**, including injected problems: SRM, novelty decay, rider–driver spillover, and seasonality.
+2. **Benchmark suite.** About 50 experiment scenarios, each labelled with the correct decision.
+3. **Metrics tracked**
+   - Decision accuracy (ship / don't ship / iterate) against ground truth
+   - Effect-estimate error and confidence-interval coverage
+   - Problem-detection recall (did it catch the SRM? the interference?)
+   - SQL correctness, cost per run, latency
+4. **Ablations.** With vs. without the critic agent, and single-agent vs. multi-agent.
+
+## Planned tech stack
+
+`Python` · `LangGraph` · `Pydantic` (typed agent I/O) · `DuckDB` · `statsmodels` / `scipy` · `MCP` (tool servers) · `Langfuse` / OpenTelemetry (tracing) · `pytest` · `Streamlit` (demo UI)
+
+## 🗺 Roadmap
+
+- [x] Problem framing and architecture design
+- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems
+- [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results
+- [ ] **M3:** Single-agent baseline (Analyst only)
+- [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
+- [ ] **M5:** Evaluation harness, benchmark results and ablations
+- [ ] **M6:** Streamlit demo and write-up
+
+## Repo structure (planned)
+
+```
+expagent/
+├── docs/            # design docs and decision log
+├── simulator/       # synthetic marketplace and ground-truth effects
+├── src/expagent/
+│   ├── agents/      # planner, data, analyst, critic, reporter
+│   ├── tools/       # stats toolkit, SQL tools, metric catalog
+│   └── graph.py     # LangGraph orchestration
+├── evals/           # benchmark scenarios and scoring
+└── app/             # Streamlit demo
+```
+
+See [`docs/DESIGN.md`](docs/DESIGN.md) for the detailed design and open questions.
+
+---
+
+<sub>Built by [Ashima Pandey](https://github.com/Ashima1763) · Data Scientist working on marketplace experimentation</sub>
