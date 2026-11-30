@@ -1,0 +1,13 @@
+# A well-behaved test: a bigger referral reward lifts ride requests by 4%.
+name: referral_reward_clean
+hypothesis: Raising the referral reward from ₹50 to ₹75 increases ride requests per session.
+description: Clean rider-level test with no pathologies. The correct call is to ship.
+unit: rider
+treatment_share: 0.5
+primary_metric: ride_requested
+guardrail_metrics: [wait_time]
+effects:
+  - metric: ride_requested
+    relative_lift: 0.04
+seed: 11
+expected_decision: ship

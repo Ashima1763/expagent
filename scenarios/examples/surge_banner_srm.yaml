@@ -1,0 +1,19 @@
+# Looks like a win, but assignment is broken: 54% of riders land in treatment.
+name: surge_banner_srm
+hypothesis: Showing an upfront surge banner increases completed rides.
+description: >
+  A buggy assignment service causes sample ratio mismatch. Any lift estimate is
+  untrustworthy, so the correct call is to fix the assignment and re-run.
+unit: rider
+treatment_share: 0.5
+primary_metric: ride_completed
+guardrail_metrics: [ride_requested]
+effects:
+  - metric: ride_completed
+    relative_lift: 0.02
+pathologies:
+  srm:
+    enabled: true
+    actual_treatment_share: 0.54
+seed: 23
+expected_decision: iterate
