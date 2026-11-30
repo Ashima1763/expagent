@@ -80,7 +80,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 ## 🗺 Roadmap
 
 - [x] Problem framing and architecture design
-- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems *(in progress: scaffolding and config schemas done)*
+- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems *(in progress: config schemas and simulator v1 with ground-truth lifts done; pathologies next)*
 - [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results
 - [ ] **M3:** Single-agent baseline (Analyst only)
 - [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
