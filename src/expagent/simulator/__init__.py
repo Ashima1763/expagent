@@ -1,5 +1,6 @@
 """Synthetic two-sided marketplace with known ground-truth treatment effects."""
 
+from expagent.simulator.assignment import Variant
 from expagent.simulator.config import (
     Decision,
     ExperimentScenario,
@@ -14,8 +15,11 @@ from expagent.simulator.config import (
     Unit,
     load_scenario,
 )
+from expagent.simulator.engine import SESSION_COLUMNS, SimulationResult, simulate
+from expagent.simulator.summary import realised_lifts, variant_summary
 
 __all__ = [
+    "SESSION_COLUMNS",
     "Decision",
     "ExperimentScenario",
     "MarketplaceConfig",
@@ -24,8 +28,13 @@ __all__ = [
     "Pathologies",
     "SRMConfig",
     "SeasonalityConfig",
+    "SimulationResult",
     "SpilloverConfig",
     "TreatmentEffect",
     "Unit",
+    "Variant",
     "load_scenario",
+    "realised_lifts",
+    "simulate",
+    "variant_summary",
 ]

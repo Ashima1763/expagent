@@ -59,6 +59,18 @@ class MarketplaceConfig(_Frozen):
     fare_mean: float = Field(120.0, gt=0, description="Mean fare in INR")
     fare_sigma: float = Field(0.45, gt=0, le=2, description="Lognormal sigma of fares")
     wait_time_mean_min: float = Field(6.0, gt=0, description="Mean wait time in minutes")
+    rider_heterogeneity: float = Field(
+        0.5,
+        ge=0,
+        lt=1,
+        description="Half-width h of each rider's request-propensity multiplier on [1-h, 1+h]",
+    )
+    city_day_noise: float = Field(
+        0.1,
+        ge=0,
+        lt=1,
+        description="Half-width of the uniform demand shock shared by a city on one day",
+    )
 
 
 class TreatmentEffect(_Frozen):
@@ -148,11 +160,24 @@ class ExperimentScenario(_Frozen):
         return self
 
     def true_lift(self, metric: Metric) -> float:
-        """Ground-truth relative lift for ``metric`` (0.0 if no effect is configured)."""
-        for effect in self.effects:
-            if effect.metric == metric:
-                return effect.relative_lift
+        """Ground-truth relative lift for ``metric``.
+
+        Configured effects are returned as-is. Metrics without a configured effect have a
+        true lift of 0.0, with one exception that follows the funnel: ``ride_completed`` is
+        a per-session rate (request x completion), so when it has no effect of its own it
+        inherits the ``ride_requested`` lift. A treatment that brings 4% more requests and
+        leaves the completion rate unchanged also brings 4% more completed rides.
+        """
+        configured = {e.metric: e.relative_lift for e in self.effects}
+        if metric in configured:
+            return configured[metric]
+        if metric is Metric.RIDE_COMPLETED:
+            return configured.get(Metric.RIDE_REQUESTED, 0.0)
         return 0.0
+
+    def ground_truth(self) -> dict[Metric, float]:
+        """True relative lift for every metric the simulator produces."""
+        return {metric: self.true_lift(metric) for metric in Metric}
 
 
 def load_scenario(path: str | Path) -> ExperimentScenario:
