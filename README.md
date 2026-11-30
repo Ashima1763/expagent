@@ -10,12 +10,13 @@
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
 ![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-purple)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/Ashima1763/expagent/actions/workflows/ci.yml/badge.svg)](https://github.com/Ashima1763/expagent/actions/workflows/ci.yml)
 
 </div>
 
 ---
 
-> 🚧 **Work in progress.** This repo is in the **design phase**. The architecture and evaluation plan are below. Implementation starts with the marketplace simulator (Milestone 1). Follow along via the [roadmap](#-roadmap).
+> 🚧 **Work in progress.** Built in public, one small increment a day. See the [build plan](docs/BUILD_PLAN.md), the [devlog](docs/DEVLOG.md) and the [decision log](docs/DECISIONS.md).
 
 ## Why this exists
 
@@ -42,7 +43,7 @@ flowchart LR
     R --> M[Decision memo]
 
     subgraph Tools
-      T1[(DuckDB / SQL warehouse)]
+      T1[(SQLite warehouse)]
       T2[Stats toolkit<br/>power · CUPED · SRM · sequential]
       T3[Metric catalog]
     end
@@ -54,7 +55,7 @@ flowchart LR
 | Agent | Responsibility | Key tools |
 |---|---|---|
 | **Planner** | Turns a hypothesis into a test design: metrics, unit of randomization, MDE, sample size, duration | Metric catalog, power calculator |
-| **Data** | Writes and validates SQL. Runs read-only queries with schema-aware guardrails | DuckDB, SQL linter, row-count checks |
+| **Data** | Writes and validates SQL. Runs read-only queries with schema-aware guardrails | SQLite, SQL guardrails, row-count checks |
 | **Analyst** | Runs SRM checks, CUPED, sequential tests, segment-level (heterogeneous) effects | `statsmodels`, `scipy`, custom stats module |
 | **Critic** | Flags p-hacking, underpowered reads, multiple-comparison issues, interference and novelty effects | Rule checks + LLM-as-judge |
 | **Reporter** | Writes a ship / don't-ship / iterate memo with confidence intervals and caveats | Templates, charts |
@@ -74,23 +75,32 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 
 ## Planned tech stack
 
-`Python` · `LangGraph` · `Pydantic` (typed agent I/O) · `DuckDB` · `statsmodels` / `scipy` · `MCP` (tool servers) · `Langfuse` / OpenTelemetry (tracing) · `pytest` · `Streamlit` (demo UI)
+`Python` · `Pydantic` (typed agent I/O) · `numpy` / `scipy` (in-house stats toolkit) · `SQLite` · provider-agnostic LLM client (Anthropic / OpenAI) · `LangGraph` adapter (optional) · `pytest` + GitHub Actions · `Streamlit` (demo UI)
 
 ## 🗺 Roadmap
 
 - [x] Problem framing and architecture design
-- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems
+- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems *(in progress: scaffolding and config schemas done)*
 - [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results
 - [ ] **M3:** Single-agent baseline (Analyst only)
 - [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
 - [ ] **M5:** Evaluation harness, benchmark results and ablations
 - [ ] **M6:** Streamlit demo and write-up
 
+## Quick start (dev)
+
+```bash
+git clone https://github.com/Ashima1763/expagent.git && cd expagent
+pip install -e ".[dev]"
+pytest
+```
+
 ## Repo structure (planned)
 
 ```
 expagent/
-├── docs/            # design docs and decision log
+├── docs/            # design doc, build plan, devlog, decision log
+├── scenarios/       # YAML experiment scenarios with ground-truth decisions
 ├── simulator/       # synthetic marketplace and ground-truth effects
 ├── src/expagent/
 │   ├── agents/      # planner, data, analyst, critic, reporter
