@@ -15,7 +15,7 @@ The next day to build is the **first unchecked box** below.
 ## Milestone 1: Foundations and marketplace simulator
 - [x] **Day 1: Project scaffolding.** `pyproject.toml`, `src/` layout, CI (GitHub Actions + pytest), pydantic config schemas for the simulator and experiment scenarios, devlog and decision log.
 - [x] **Day 2: Simulator v1.** Generate riders, drivers and sessions over N days; random assignment to control/treatment by unit (rider, driver or city-day); outcome metrics (`ride_requested`, `ride_completed`, `fare`, `wait_time`) with a known ground-truth treatment lift. Output is tidy pandas DataFrames. Tests check that the realised lift matches ground truth within sampling error.
-- [ ] **Day 3: Injected pathologies.** Sample ratio mismatch (biased assignment), novelty decay (the effect fades over days), rider–driver spillover (treatment changes control outcomes through shared supply), and weekly seasonality. Each one has its own config, and tests confirm it's detectable.
+- [x] **Day 3: Injected pathologies.** Sample ratio mismatch (biased assignment), novelty decay (the effect fades over days), rider–driver spillover (treatment changes control outcomes through shared supply), and weekly seasonality. Each one has its own config, and tests confirm it's detectable.
 
 ## Milestone 2: Statistics toolkit (deterministic and unit-tested)
 - [ ] **Day 4: Core tests.** Welch's t-test, two-proportion z-test, ratio metrics (delta method), confidence intervals, and a typed `TestResult` model. Tests compare against `scipy` and textbook examples.

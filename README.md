@@ -6,7 +6,7 @@
 
 *Plan → Query → Analyze → Critique → Decide. Built so experiments aren't bottlenecked on one data scientist.*
 
-![Status](https://img.shields.io/badge/status-design%20phase-orange)
+![Status](https://img.shields.io/badge/status-in%20development-yellow)
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
 ![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-purple)
 ![License](https://img.shields.io/badge/license-MIT-green)
@@ -80,8 +80,8 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 ## 🗺 Roadmap
 
 - [x] Problem framing and architecture design
-- [ ] **M1:** Marketplace simulator with ground-truth effects and injected problems *(in progress: config schemas and simulator v1 with ground-truth lifts done; pathologies next)*
-- [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results
+- [x] **M1:** Marketplace simulator with ground-truth effects and injected problems (SRM, novelty, spillover, seasonality), each tested as detectable
+- [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results *(next)*
 - [ ] **M3:** Single-agent baseline (Analyst only)
 - [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
 - [ ] **M5:** Evaluation harness, benchmark results and ablations

@@ -4,6 +4,32 @@ Newest entries first.
 
 ---
 
+## Day 3: Injected pathologies (2026-12-01)
+
+**Built**
+- `expagent.simulator.pathologies`: one small, pure function per pathology, wired into `simulate()` at the stage where it acts.
+  - **Seasonality** scales the session rate by `1 + A cos(2π(weekday − peak)/7)`, which averages exactly 1 over a week, so both arms move together and the lift is unchanged.
+  - **SRM** (`misassign`) runs after the correct assignment and moves randomly chosen units one way between arms until the expected treatment share is the buggy one. Cluster designs move an exact number of city-days.
+  - **Novelty** multiplies every lift on day `d` by `1 + (m0 − 1)·2^(−d/half_life)`.
+  - **Spillover** scales control outcomes by `1 − c·τ·lift`, where `τ` is the treated share of the session's city-day (its exposure through shared drivers). Under city-day randomization, `τ = 0` in control clusters, so the bias disappears by construction.
+- Feasibility checks now cover every lift factor a session can reach once novelty and spillover are applied, and reject non-positive factors as well as probabilities above 1.
+- The SRM bug draws from a fifth random stream. `SeedSequence.spawn(5)` gives the same first four children as `spawn(4)`, so every clean scenario is **bit-identical** to simulator v1 (checked against the Day 2 engine on all three units), and the v1 "not injected yet" warning is gone.
+- Two new example scenarios: `home_screen_redesign_novelty` (long-run +1%, five times that on day 0) and `rider_discount_spillover` (rider-randomized discount with shared supply and a weekly cycle). Both are labelled `iterate`.
+
+**Tests** (41 new, 89 total). Each pathology has unit tests for its function and a detection test on simulated data:
+- SRM: a 55/45 split over 3,000 units fails a chi-square SRM check (p < 0.001) for rider and driver units, while the clean twin passes. Only control units move. Random SRM leaves the lift unbiased over 30 seeds.
+- Novelty: averaged over 30 seeds, the realised lift on each day matches `L·nov(d)` within 4 SE. A single run shows a significantly negative trend in daily lift (p < 0.01), the clean twin shows none, and the pooled estimate overstates the truth.
+- Spillover: compared with its clean twin, treated outcomes are identical and only control drops. The rider-level estimate converges to the analytic `(1 + L)/(1 − cL/2) − 1` (z = 0.3 from it, 17 SE above the truth). Switchback data is identical to the clean twin, and the two designs' estimates disagree by more than 3 SE.
+- Seasonality: weekday session counts peak on the configured day, reject uniformity, and follow the cosine within 5%. Weekly volume and lift are unchanged.
+
+**Decisions:** D-010 (SRM as random one-way misrouting), D-011 (exposure-scaled spillover; ground truth is the global effect), D-012 (novelty on calendar days, seasonality on demand only).
+
+**Milestone 1 (simulator) is complete.**
+
+**Next (Day 4):** the stats core: Welch's t-test, the two-proportion z-test, ratio metrics with the delta method, confidence intervals and a typed `TestResult`, all checked against `scipy`.
+
+---
+
 ## Day 2: Simulator v1 (2026-11-30)
 
 **Built**

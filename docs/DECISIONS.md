@@ -42,3 +42,18 @@ Short records of design decisions: what was decided, why, and what it costs.
 ### D-009: Independent random streams per simulation stage (Day 2)
 **Decision:** Population, assignment, sessions and outcomes draw from separate generators spawned from one `SeedSequence(scenario.seed)`.
 **Why:** Changing the outcome model (for example adding a lift or, later, a pathology) leaves who was assigned where unchanged, so comparisons between scenarios are paired and differences come from the effect, not from reshuffled randomness.
+
+### D-010: SRM is injected as random, one-way misrouting (Day 3)
+**Decision:** The correct assignment is drawn first. Then the bug moves units from one arm into the other (never back) until the expected treatment share equals `actual_treatment_share`. Moved units are picked at random: independently per unit for rider and driver designs, and an exact count for city-day designs.
+**Why:** One-way moves keep an SRM scenario paired with its clean twin, so tests can attribute every difference to the bug. Random selection means the simulator doesn't bake in a particular bias, and the ground truth stays exact. The point of an SRM scenario is that the analyst should *stop trusting the pipeline* (the expected decision is `iterate`), not that a specific bias can be corrected.
+**Trade-off:** Real SRM often comes from selective loss (for example, a crash that drops some treated users from the logs), which does bias the estimate. Selective misrouting can be added later as an option on `SRMConfig` if the benchmark needs it.
+
+### D-011: Spillover scales with exposure; the ground truth is the global effect (Day 3)
+**Decision:** A control session's outcomes are scaled by `1 − c·τ·lift`, where `τ` is the treated share of sessions in its city-day, and treated sessions are unaffected. The configured lift stays the ground truth: the effect of shipping the treatment to everyone.
+**Why:** Tying interference to the treated share of the shared supply pool makes it behave like real marketplace spillover. A rider-randomized test (τ ≈ ½) overstates the effect by a predictable amount, `(1 + L)/(1 − cL/2) − 1`, which tests check against. A switchback design removes it by construction, which is exactly the design advice the Planner and Critic should give.
+**Trade-off:** Spillover follows the treatment lift's sign and decays with novelty, but treated units don't compete with each other, so there is no saturation when the whole market is treated. That is simpler than a supply model, but consistent with D-001.
+
+### D-012: Novelty runs on calendar days; seasonality only moves demand (Day 3)
+**Decision:** The novelty factor depends on days since the experiment started (every unit is exposed from day 0), and it multiplies every configured lift. Seasonality multiplies the session rate only, by a weekly cosine with mean 1, and day 0 is always a Monday.
+**Why:** Calendar-day novelty is what an analyst sees in a daily-lift plot, and it is the pattern the Critic checks for. Keeping seasonality out of conversion rates means it changes volume and day-level variance but not the true lift, so a full-week read is unbiased while a partial-week read or an early peek is not representative.
+**Trade-off:** There is no per-rider "days since first exposure" clock. A rider whose first session comes late in the test sees an already-decayed effect, so the daily-lift curve decays more cleanly than it would in production.
