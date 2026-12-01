@@ -1,29 +1,37 @@
-"""Simulator v1: sessions and outcomes for one experiment scenario.
+"""Simulator: sessions and outcomes for one experiment scenario.
 
-The generative model, per rider ``i``, city ``c`` and day ``d``:
+The clean generative model, per rider ``i``, city ``c`` and day ``d``:
 
-* sessions:      ``N_id ~ Poisson(sessions_per_rider_per_day * activity_i)``
-* request:       ``P(request) = base_request_rate * propensity_i * shock_cd * (1 + L_req)``
-* completion:    ``P(complete | request) = base_completion_rate * (1 + L_cond)``
-* fare:          lognormal with mean ``fare_mean * (1 + L_fare)``
-* wait time:     gamma with mean ``wait_time_mean_min * speed_driver * (1 + L_wait)``
+* sessions:      ``N_id ~ Poisson(sessions_per_rider_per_day * activity_i * season_d)``
+* request:       ``P(request) = base_request_rate * propensity_i * shock_cd * F_req``
+* completion:    ``P(complete | request) = base_completion_rate * F_completed / F_req``
+* fare:          lognormal with mean ``fare_mean * F_fare``
+* wait time:     gamma with mean ``wait_time_mean_min * speed_driver * F_wait``
 
-where the ``L`` terms apply only to treated sessions. Every heterogeneity multiplier has
-mean 1 and is independent of assignment, and every lift is multiplicative, so the
-population-level relative lift of each metric equals ``scenario.true_lift(metric)``
-exactly. ``L_cond`` is backed out of the per-session completion lift, so that
-``(1 + L_req) * (1 + L_cond) = 1 + true_lift(ride_completed)``.
+``F_m`` is the treatment factor of metric ``m``: ``1 + L_m`` for treated sessions and 1
+for control sessions, where ``L_m = scenario.true_lift(m)``. Every heterogeneity
+multiplier has mean 1 and is independent of assignment, and every lift is multiplicative,
+so without pathologies the population-level relative lift of each metric equals
+``scenario.true_lift(m)`` exactly.
 
 Each session is matched to a random driver from the rider's city when it starts. Under
 driver randomization, that driver's arm decides the session's arm.
 
-Pathologies (SRM, novelty, spillover, seasonality) are not injected yet. They arrive in
-simulator v2, and until then a scenario that enables one triggers a warning.
+Pathologies (see :mod:`expagent.simulator.pathologies`) plug into this model:
+
+* **seasonality** sets ``season_d``, a weekly cycle with mean 1 (both arms alike);
+* **SRM** moves units between arms after the correct assignment is drawn;
+* **novelty** replaces ``L_m`` on day ``d`` with ``L_m * nov_d``, where ``nov_d`` decays
+  from ``initial_multiplier`` towards 1;
+* **spillover** sets the control factor to ``1 - c * τ_cd * L_m * nov_d``, where ``τ_cd``
+  is the treated share of sessions in the control session's city-day.
+
+The configured lifts remain the ground truth: the long-run effect of shipping the
+treatment to everyone.
 """
 
 from __future__ import annotations
 
-import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -35,6 +43,13 @@ from expagent.simulator.assignment import (
     complete_assignment,
 )
 from expagent.simulator.config import ExperimentScenario, Metric, Unit
+from expagent.simulator.pathologies import (
+    misassign,
+    novelty_multiplier,
+    seasonality_multiplier,
+    spillover_factor,
+    treated_share_by_cell,
+)
 from expagent.simulator.population import city_weights, generate_drivers, generate_riders
 
 #: Gamma shape of wait times around their mean (shape 2: right-skewed, like real waits).
@@ -83,32 +98,66 @@ class SimulationResult:
         return self.scenario.ground_truth()
 
 
-def _conditional_completion_lift(scenario: ExperimentScenario) -> float:
-    """Lift on P(complete | request) implied by the per-session lifts."""
-    request = scenario.true_lift(Metric.RIDE_REQUESTED)
-    completed = scenario.true_lift(Metric.RIDE_COMPLETED)
-    return (1.0 + completed) / (1.0 + request) - 1.0
+def _lift_scales(scenario: ExperimentScenario) -> list[float]:
+    """Extreme values of the novelty factor that multiplies every lift."""
+    novelty = scenario.pathologies.novelty
+    return [1.0, novelty.initial_multiplier] if novelty.enabled else [1.0]
+
+
+def _reachable_factors(lift: float, scenario: ExperimentScenario) -> list[float]:
+    """Every extreme treatment factor a session can get for a metric with this lift.
+
+    Factors are monotone in the novelty factor and in the spillover exposure, so checking
+    the endpoints (novelty 1 or ``initial_multiplier``; exposure 0 or 1) covers all days
+    and all city-days.
+    """
+    scales = _lift_scales(scenario)
+    factors = [1.0] + [1.0 + lift * k for k in scales]
+    spill = scenario.pathologies.spillover
+    if spill.enabled:
+        factors += [1.0 - spill.control_contamination * lift * k for k in scales]
+    return factors
+
+
+def _reachable_completion_factors(scenario: ExperimentScenario) -> list[float]:
+    """Extreme factors on P(complete | request), i.e. ``F_completed / F_requested``."""
+    req = scenario.true_lift(Metric.RIDE_REQUESTED)
+    comp = scenario.true_lift(Metric.RIDE_COMPLETED)
+    scales = _lift_scales(scenario)
+    factors = [1.0] + [(1.0 + comp * k) / (1.0 + req * k) for k in scales]
+    spill = scenario.pathologies.spillover
+    if spill.enabled:
+        for k in scales:
+            x = spill.control_contamination * k
+            factors.append((1.0 - comp * x) / (1.0 - req * x))
+    return factors
 
 
 def _check_feasible(scenario: ExperimentScenario) -> None:
-    """Raise if the configured lifts would push a probability above 1."""
+    """Raise if any session could get a non-positive factor or a probability above 1."""
     m = scenario.marketplace
-    request_lift = scenario.true_lift(Metric.RIDE_REQUESTED)
+    for metric in Metric:
+        lowest = min(_reachable_factors(scenario.true_lift(metric), scenario))
+        if lowest <= 0.0:
+            raise ValueError(
+                f"infeasible scenario '{scenario.name}': {metric.value} would be scaled by "
+                f"a non-positive factor ({lowest:.3f}) once novelty and spillover are applied"
+            )
+    request_factor = max(_reachable_factors(scenario.true_lift(Metric.RIDE_REQUESTED), scenario))
     max_request = (
         m.base_request_rate
         * (1.0 + m.rider_heterogeneity)
         * (1.0 + m.city_day_noise)
-        * max(1.0, 1.0 + request_lift)
+        * request_factor
     )
     if max_request > 1.0:
         raise ValueError(
             f"infeasible scenario '{scenario.name}': the most active rider's request "
             f"probability would be {max_request:.3f} > 1. Lower base_request_rate, "
-            "rider_heterogeneity, city_day_noise or the ride_requested lift."
+            "rider_heterogeneity, city_day_noise, the ride_requested lift or the novelty "
+            "multiplier."
         )
-    max_completion = m.base_completion_rate * max(
-        1.0, 1.0 + _conditional_completion_lift(scenario)
-    )
+    max_completion = m.base_completion_rate * max(_reachable_completion_factors(scenario))
     if max_completion > 1.0:
         raise ValueError(
             f"infeasible scenario '{scenario.name}': P(complete | request) would be "
@@ -129,24 +178,25 @@ def _match_drivers(
 
 
 def simulate(scenario: ExperimentScenario) -> SimulationResult:
-    """Simulate one experiment and return tidy DataFrames.
+    """Simulate one experiment, including any enabled pathologies, as tidy DataFrames.
 
-    The run is fully determined by ``scenario.seed``. Population, assignment, sessions and
-    outcomes draw from independent random streams, so changing how outcomes are generated
-    never changes who was assigned to which arm.
+    The run is fully determined by ``scenario.seed``. Population, assignment, sessions,
+    outcomes and the SRM bug draw from independent random streams, so changing how
+    outcomes are generated never changes who was assigned to which arm, and a scenario
+    with a pathology stays paired with its clean twin (same seed).
+
+    Raises:
+        ValueError: If the lifts, together with novelty and spillover, could push a
+            probability above 1 or scale a metric by a non-positive factor.
     """
-    if scenario.pathologies.active:
-        warnings.warn(
-            f"scenario '{scenario.name}' enables {scenario.pathologies.active}, but simulator "
-            "v1 does not inject pathologies yet; the data will look clean",
-            UserWarning,
-            stacklevel=2,
-        )
     _check_feasible(scenario)
 
     m = scenario.marketplace
-    pop_rng, assign_rng, session_rng, outcome_rng = (
-        np.random.default_rng(s) for s in np.random.SeedSequence(scenario.seed).spawn(4)
+    patho = scenario.pathologies
+    # spawn(5)'s first four children equal spawn(4)'s, so adding the SRM stream on Day 3
+    # left every earlier stream (and every clean scenario's output) unchanged.
+    pop_rng, assign_rng, session_rng, outcome_rng, srm_rng = (
+        np.random.default_rng(s) for s in np.random.SeedSequence(scenario.seed).spawn(5)
     )
 
     # Populations.
@@ -157,16 +207,18 @@ def simulate(scenario: ExperimentScenario) -> SimulationResult:
         1.0 - m.city_day_noise, 1.0 + m.city_day_noise, size=(m.n_cities, m.n_days)
     )
 
-    # Sessions, ordered by day and then rider.
-    rate = m.sessions_per_rider_per_day * riders["activity"].to_numpy()
-    counts = session_rng.poisson(np.broadcast_to(rate[None, :], (m.n_days, m.n_riders)))
+    # Sessions, ordered by day and then rider. Day 0 is a Monday.
+    season = seasonality_multiplier(np.arange(m.n_days) % 7, patho.seasonality)
+    activity = riders["activity"].to_numpy()
+    rate = m.sessions_per_rider_per_day * season[:, None] * activity[None, :]
+    counts = session_rng.poisson(rate)
     flat = counts.ravel()
     day = np.repeat(np.repeat(np.arange(m.n_days), m.n_riders), flat)
     rider = np.repeat(np.tile(np.arange(m.n_riders), m.n_days), flat)
     city = riders["city"].to_numpy()[rider]
     driver = _match_drivers(city, drivers["city"].to_numpy(), session_rng)
 
-    # Assignment.
+    # Assignment, then the (optional) SRM bug on top of it.
     if scenario.unit is Unit.RIDER:
         unit_treated = bernoulli_assignment(m.n_riders, scenario.treatment_share, assign_rng)
         unit_id = rider
@@ -183,35 +235,55 @@ def simulate(scenario: ExperimentScenario) -> SimulationResult:
         assignments = pd.DataFrame(
             {"unit_id": cluster, "city": cluster // m.n_days, "day": cluster % m.n_days}
         )
+    unit_treated = misassign(
+        unit_treated,
+        scenario.treatment_share,
+        patho.srm,
+        srm_rng,
+        exact=scenario.unit is Unit.CITY_DAY,
+    )
     assignments["variant"] = pd.Categorical.from_codes(
         unit_treated.astype(np.int8), categories=list(VARIANTS)
     )
     treated = unit_treated[unit_id]
 
+    # Treatment factors F_m per session, with novelty and spillover applied.
+    novelty = novelty_multiplier(day, patho.novelty)
+    exposure = (
+        treated_share_by_cell(city * m.n_days + day, treated, m.n_cities * m.n_days)
+        if patho.spillover.enabled
+        else np.zeros(day.size)
+    )
+
+    def factor(metric: Metric) -> np.ndarray:
+        lift = scenario.true_lift(metric) * novelty
+        return np.where(
+            treated, 1.0 + lift, spillover_factor(lift, exposure, treated, patho.spillover)
+        )
+
+    f_request = factor(Metric.RIDE_REQUESTED)
+
     # Outcomes.
-    lift = scenario.ground_truth()
     n = day.size
     p_request = (
         m.base_request_rate
         * riders["request_propensity"].to_numpy()[rider]
         * shock[city, day]
-        * np.where(treated, 1.0 + lift[Metric.RIDE_REQUESTED], 1.0)
+        * f_request
     )
     requested = outcome_rng.random(n) < p_request
-    p_complete = m.base_completion_rate * np.where(
-        treated, 1.0 + _conditional_completion_lift(scenario), 1.0
-    )
+    p_complete = m.base_completion_rate * factor(Metric.RIDE_COMPLETED) / f_request
     completed = requested & (outcome_rng.random(n) < p_complete)
 
     fare = np.full(n, np.nan)
     wait = np.full(n, np.nan)
     done = completed.nonzero()[0]
-    fare_mean = m.fare_mean * np.where(treated[done], 1.0 + lift[Metric.FARE], 1.0)
+    fare_mean = m.fare_mean * factor(Metric.FARE)[done]
     fare[done] = outcome_rng.lognormal(np.log(fare_mean) - m.fare_sigma**2 / 2, m.fare_sigma)
     wait_mean = (
         m.wait_time_mean_min
         * drivers["speed_factor"].to_numpy()[driver[done]]
-        * np.where(treated[done], 1.0 + lift[Metric.WAIT_TIME], 1.0)
+        * factor(Metric.WAIT_TIME)[done]
     )
     wait[done] = outcome_rng.gamma(WAIT_GAMMA_SHAPE, wait_mean / WAIT_GAMMA_SHAPE)
 

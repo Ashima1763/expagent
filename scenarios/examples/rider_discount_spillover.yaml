@@ -1,0 +1,27 @@
+# A rider-level discount that also starves control riders of drivers.
+name: rider_discount_spillover
+hypothesis: A 10% rider discount increases completed rides.
+description: >
+  Treated riders request more rides from the same pool of drivers, so control riders in
+  the same city-day complete fewer rides. A rider-randomized test therefore overstates
+  the global effect of shipping the discount to everyone. The right call is to re-run it
+  as a city-day switchback before sizing the business case.
+unit: rider
+treatment_share: 0.5
+primary_metric: ride_completed
+guardrail_metrics: [wait_time, fare]
+effects:
+  - metric: ride_requested
+    relative_lift: 0.05
+  - metric: fare
+    relative_lift: -0.10
+pathologies:
+  spillover:
+    enabled: true
+    control_contamination: 0.5
+  seasonality:
+    enabled: true
+    weekly_amplitude: 0.2
+    peak_weekday: 4
+seed: 41
+expected_decision: iterate

@@ -1,5 +1,6 @@
 """Tests for simulator v1: populations, assignment, sessions and ground-truth lifts."""
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -260,11 +261,13 @@ def test_too_few_drivers_rejected():
         simulate(make(marketplace=m))
 
 
-def test_pathologies_warn_until_v2():
+def test_pathologies_are_injected_without_warnings():
+    """Simulator v1 warned that pathologies were ignored; since Day 3 they are injected."""
     scenario = make(
         pathologies=Pathologies(srm=SRMConfig(enabled=True, actual_treatment_share=0.55))
     )
-    with pytest.warns(UserWarning, match="does not inject pathologies"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         simulate(scenario)
 
 

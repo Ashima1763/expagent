@@ -1,0 +1,22 @@
+# Early days look great, but most of the lift is curiosity about the new screen.
+name: home_screen_redesign_novelty
+hypothesis: A redesigned home screen increases ride requests per session.
+description: >
+  Riders explore the new home screen in the first days, so the measured lift starts at
+  five times its long-run value and decays with a two-day half-life. Pooling all 14 days
+  overstates the effect. The long-run lift is a modest +1%, so the right call is to keep
+  the test running and read the post-novelty window before deciding.
+unit: rider
+treatment_share: 0.5
+primary_metric: ride_requested
+guardrail_metrics: [wait_time]
+effects:
+  - metric: ride_requested
+    relative_lift: 0.01
+pathologies:
+  novelty:
+    enabled: true
+    initial_multiplier: 5.0
+    half_life_days: 2.0
+seed: 37
+expected_decision: iterate

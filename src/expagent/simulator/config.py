@@ -81,14 +81,24 @@ class TreatmentEffect(_Frozen):
 
 
 class SRMConfig(_Frozen):
-    """Sample ratio mismatch: a buggy assignment sends a different share to treatment."""
+    """Sample ratio mismatch: a buggy assignment sends a different share to treatment.
+
+    The correct assignment is drawn first, then units are moved one way between arms until
+    the expected treatment share is ``actual_treatment_share``. The moved units are picked
+    at random, so the lift estimate stays unbiased; what breaks is the guarantee that the
+    arms are comparable, which is why an SRM result can't be trusted.
+    """
 
     enabled: bool = False
     actual_treatment_share: float = Field(0.5, gt=0, lt=1)
 
 
 class NoveltyConfig(_Frozen):
-    """Novelty effect: the lift starts inflated and decays to its true value."""
+    """Novelty effect: the lift starts inflated and decays to its true value.
+
+    On day ``d`` every configured lift is multiplied by
+    ``1 + (initial_multiplier - 1) * 2 ** (-d / half_life_days)``.
+    """
 
     enabled: bool = False
     initial_multiplier: float = Field(3.0, ge=1.0, description="Lift multiplier on day 0")
@@ -99,8 +109,10 @@ class SpilloverConfig(_Frozen):
     """Interference through shared driver supply.
 
     ``control_contamination`` is the fraction of the treatment effect that appears with the
-    opposite sign in control. For example, treated riders take drivers away from control
-    riders. Cluster (city-day) randomization removes it.
+    opposite sign in control when the control session's whole city-day is treated; it
+    scales with the treated share ``τ`` of that city-day (factor ``1 - c * τ * lift``).
+    For example, treated riders take drivers away from control riders. Cluster
+    (city-day) randomization removes it, because control city-days have ``τ = 0``.
     """
 
     enabled: bool = False
@@ -108,7 +120,11 @@ class SpilloverConfig(_Frozen):
 
 
 class SeasonalityConfig(_Frozen):
-    """Weekly demand cycle applied to the session rate."""
+    """Weekly demand cycle applied to the session rate.
+
+    Sessions on weekday ``w`` are scaled by ``1 + weekly_amplitude * cos(2π (w - peak) / 7)``,
+    which averages 1 over a full week. Day 0 of every simulation is a Monday.
+    """
 
     enabled: bool = False
     weekly_amplitude: float = Field(0.25, ge=0, lt=1)
