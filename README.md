@@ -81,7 +81,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 
 - [x] Problem framing and architecture design
 - [x] **M1:** Marketplace simulator with ground-truth effects and injected problems (SRM, novelty, spillover, seasonality), each tested as detectable
-- [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results *(next)*
+- [ ] **M2:** Stats toolkit (power analysis, SRM, CUPED, sequential testing), unit-tested against known results *(in progress: Welch t-test, two-proportion z-test and delta-method ratio metrics are done, checked against scipy)*
 - [ ] **M3:** Single-agent baseline (Analyst only)
 - [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
 - [ ] **M5:** Evaluation harness, benchmark results and ablations

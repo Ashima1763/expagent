@@ -18,7 +18,7 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 3: Injected pathologies.** Sample ratio mismatch (biased assignment), novelty decay (the effect fades over days), rider–driver spillover (treatment changes control outcomes through shared supply), and weekly seasonality. Each one has its own config, and tests confirm it's detectable.
 
 ## Milestone 2: Statistics toolkit (deterministic and unit-tested)
-- [ ] **Day 4: Core tests.** Welch's t-test, two-proportion z-test, ratio metrics (delta method), confidence intervals, and a typed `TestResult` model. Tests compare against `scipy` and textbook examples.
+- [x] **Day 4: Core tests.** Welch's t-test, two-proportion z-test, ratio metrics (delta method), confidence intervals, and a typed `TestResult` model. Tests compare against `scipy` and textbook examples.
 - [ ] **Day 5: Design checks.** Power, sample size and minimum detectable effect (MDE) calculators; SRM chi-square check; A/A-test false-positive-rate simulation.
 - [ ] **Day 6: CUPED.** Variance reduction using a pre-period covariate, with θ estimation. Tests show reduced variance with an unbiased estimate on simulated data.
 - [ ] **Day 7: Sequential testing and multiple comparisons.** Group-sequential O'Brien–Fleming boundaries (alpha spending), plus Bonferroni and Benjamini–Hochberg corrections. Tests confirm the false-positive rate stays controlled when peeking.

@@ -4,6 +4,31 @@ Newest entries first.
 
 ---
 
+## Day 4: Stats core (2026-12-02)
+
+**Built**
+- `expagent.stats`, a new package with no dependency on the simulator:
+  - `TestResult`: a frozen pydantic model shared by every test. It holds per-arm estimates, the absolute effect (treatment − control) with its interval, the statistic, df, p-value, and the relative lift with its interval, plus `significant`, `ci`, `relative_ci` and a one-line `summary()` for logs and memos. Validators check that each interval contains its estimate.
+  - `welch_ttest` (raw samples) and `welch_ttest_from_stats` (per-arm mean, variance, n), which is the form an agent will use after aggregating in SQL. Uses Welch–Satterthwaite df.
+  - `two_proportion_ztest`: pooled standard error for the test, unpooled (Wald) standard error for the interval.
+  - Ratio metrics: `ratio_estimate` (ratio of unit-level means with a delta-method SE), `delta_method_ratio_test`, and `unit_totals` / `ratio_test_from_sessions`, which roll the simulator's session rows up to the randomization unit (rider, driver or city-day).
+  - All tests support `two-sided`, `greater` and `less`. One-sided tests get one-sided intervals with an infinite end.
+- Bug caught by a test: pydantic writes `inf` to JSON as `null`, which can't be read back, so one-sided results didn't survive a round trip. `TestResult` now writes `"Infinity"` (still valid JSON).
+
+**Tests** (238 new, 327 total)
+- Against scipy: Welch statistic, df, p-value and CI match `ttest_ind(equal_var=False)` for all three alternatives, and the summary-stats form matches `ttest_ind_from_stats`. For the two-proportion test, z² and the p-value match Pearson's chi-square (`chi2_contingency`, no continuity correction).
+- Hand-worked examples: a small Welch example (t = 2.376, df = 6.972) and a 100/1,000 vs 130/1,000 conversion example (z = 2.103, p = 0.0355). Normal and t quantiles are checked against table values.
+- Monte Carlo: 95% intervals for the absolute effect and the relative lift cover the truth 93–97% of the time on skewed (exponential) data, binomial data and clustered ratio data. The two-proportion test's A/A false-positive rate is 4–6%. The delta-method SE matches the Monte Carlo spread of the ratio within 8%.
+- Clustering: in an A/A simulation with heterogeneous units, a naive session-level z-test rejects in 16% of 1,000 runs, while the delta-method test rejects in 5%.
+- On simulator output: in a rider-randomized test, the delta-method interval for completed rides per session covers the ground-truth lift in 39 of 40 seeds. With the default marketplace (about 4 sessions per rider per week), the delta-method SE is only about 7% larger than the naive one, so the bigger gap above needs heavier users.
+- The interval excludes 0 exactly when p < alpha for the Welch and ratio tests, and when the control estimate isn't positive the relative lift is `None`.
+
+**Decisions:** D-013 (unit-level analysis and the delta method for ratio metrics), D-014 (log-scale delta-method interval for the relative lift; pooled vs unpooled SEs), D-015 (missing values are rejected, not dropped).
+
+**Next (Day 5):** power, sample size and MDE calculators, the SRM chi-square check, and an A/A false-positive-rate simulation.
+
+---
+
 ## Day 3: Injected pathologies (2026-12-01)
 
 **Built**
