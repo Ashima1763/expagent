@@ -105,6 +105,15 @@ class TestConventions:
         r = welch_ttest([-1.0, 0.0, 1.0], [1.0, 2.0, 3.0])
         assert r.relative_lift is None and r.relative_ci is None
 
+    def test_tiny_positive_control_gives_infinite_relative_upper_bound(self):
+        """Regression (found on Day 5): a control mean barely above 0 made the log-scale
+        standard error and ``math.expm1`` overflow instead of giving an unbounded interval."""
+        r = welch_ttest([-1.0, 1.0, 1e-300], [-1.0, 1.0, 1.0])
+        assert r.relative_ci is not None
+        assert r.relative_ci_upper == math.inf
+        assert r.relative_ci_lower >= -1.0
+        assert r.p_value == pytest.approx(0.72503, abs=1e-5)  # scipy ttest_ind, Welch
+
 
 class TestCoverage:
     """Monte Carlo checks that 95% intervals cover the truth about 95% of the time."""

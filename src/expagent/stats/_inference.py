@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import sys
 from collections.abc import Sequence
 
 import numpy as np
@@ -104,6 +105,18 @@ def relative_lift_interval(
     if control <= 0.0 or treatment <= 0.0:
         return None
     log_ratio = math.log(treatment / control)
-    se = math.sqrt((se_treatment / treatment) ** 2 + (se_control / control) ** 2)
+    se = math.hypot(se_treatment / treatment, se_control / control)  # hypot: no overflow
     lower, upper = interval(log_ratio, se, alpha, alternative)
-    return (math.expm1(log_ratio), math.expm1(lower), math.expm1(upper))
+    return (_expm1(log_ratio), _expm1(lower), _expm1(upper))
+
+
+def _expm1(x: float) -> float:
+    """``exp(x) - 1`` that returns ``inf`` instead of overflowing.
+
+    A control mean barely above zero makes the log-scale standard error huge, and the
+    upper end of the interval would otherwise overflow a float.
+    """
+    return math.inf if x > _MAX_LOG else math.expm1(x)
+
+
+_MAX_LOG = math.log(sys.float_info.max)
