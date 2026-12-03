@@ -4,6 +4,32 @@ Newest entries first.
 
 ---
 
+## Day 5: Design checks (2026-12-03)
+
+**Built**
+- `expagent.stats.power`: power, sample size and MDE for the two metric families the toolkit tests, returning a frozen `PowerAnalysis` (sizes per arm, absolute and relative MDE, target and achieved power, `summary()`).
+  - Means: exact power of the two-sample t-test from the noncentral t distribution (`power_means`), `sample_size_means` (the smallest integer size that reaches the target, found by exponential search plus bisection) and `mde_means` (root-finding on the power curve).
+  - Proportions: normal approximation for the pooled two-proportion z-test, with the pooled variance under the null and the unpooled variance under the alternative (`power_proportions`, `sample_size_proportions`, `mde_proportions`).
+  - Effects can be given as an absolute `mde` or a `relative_mde` with a baseline, and unequal splits via `treatment_share`.
+  - Ratio metrics are planned as means: `RatioEstimate.unit_standard_deviation` (`se · sqrt(n)`) turns a pre-period delta-method estimate into the per-unit SD the calculator needs.
+- `expagent.stats.srm`: `srm_check` (Pearson chi-square of unit counts against the planned split, flagged at p < 0.001) and `srm_check_from_assignments`, which works on one row per unit and refuses duplicate units or unknown variant labels. Returns a frozen `SRMResult`.
+- `expagent.stats.aa`: `simulate_aa` runs any test on any data generator many times, `rerandomization_aa` re-splits one fixed set of units into fake arms, and `summarise_p_values` reports the false-positive rate with an exact Clopper–Pearson interval, an exact binomial test against alpha and a KS test of p-value uniformity (`AASimulationResult`).
+- **Bug fix (Day 4 code):** the log-scale relative-lift interval overflowed (`OverflowError`) when the control mean was positive but tiny, which an A/A test on mean-zero data hit. The SE now uses `math.hypot` and an overflowing upper bound becomes `+inf`. Regression test added.
+
+**Tests** (99 new, 426 total)
+- Textbook values: Cohen's table for two-sided alpha 0.05 and power 0.8 (d = 0.2, 0.5, 0.8 → 394, 64, 26 per arm, and one size fewer misses the target), one-sided d = 0.5 → 51, and the Fleiss formula for 20% → 25% (1,093.74 → 1,094 per arm). Large-n and unequal-split sizes match the closed-form normal formulas.
+- Power vs simulation: the noncentral-t power matches the rejection rate of 20,000 simulated `scipy` t-tests within 3.5 SE, for equal and unequal arms and one-sided tests. Planning with `sample_size_means` and testing with the toolkit's Welch test gave 79.4% power in 2,000 runs for an 80% target. The two-proportion power matches 3,000 runs of `two_proportion_ztest`.
+- Ratio-metric planning end to end: the delta-method SD from a 200,000-unit pilot of clustered data gave a plan of 6,295 units per arm for a 5% lift in conversion per session, and the delta-method test then rejected in 80.2% of 1,000 simulated experiments.
+- MDE inverts power (to 1e-9), round-trips with the sample size, shrinks as 1/sqrt(n), and is smaller for one-sided tests.
+- SRM: the statistic and p-value match `scipy.stats.chisquare` (including uneven planned splits), are within 0.002 of the exact binomial test at 10,000 units, and the null false-positive rate over 20,000 binomial draws is consistent with alpha. On the example scenarios, `surge_banner_srm` is flagged (p ≈ 5e-32) and the other three are not. A switchback split is exactly balanced (χ² = 0).
+- A/A harness: Welch on skewed data, one-sided tests, the two-proportion test and rerandomized simulator output (delta method, 5.8% in 1,000 re-splits) are all calibrated. It flags the two classic failures: a session-level z-test on clustered data (16.0% false positives) and stopping at the first of five peeks with p < 0.05 (15.2%).
+
+**Decisions:** D-016 (how power is computed and which sizes are reported), D-017 (SRM on units at p < 0.001), D-018 (A/A validation with exact binomial and uniformity checks).
+
+**Next (Day 6):** CUPED: variance reduction with a pre-period covariate and θ estimation, tested for lower variance and no bias on simulated data.
+
+---
+
 ## Day 4: Stats core (2026-12-02)
 
 **Built**
