@@ -53,6 +53,15 @@ class RatioEstimate:
     standard_error: float
     n_units: int
 
+    @property
+    def unit_standard_deviation(self) -> float:
+        """Per-unit standard deviation of the linearised metric, ``se · sqrt(n)``.
+
+        This is the ``sd`` to plug into :func:`~expagent.stats.power.sample_size_means`
+        when planning a test on this ratio metric from pre-period data.
+        """
+        return self.standard_error * math.sqrt(self.n_units)
+
 
 def ratio_estimate(numerator: ArrayLike, denominator: ArrayLike) -> RatioEstimate:
     """Ratio of means ``Ȳ / X̄`` over units, with its delta-method standard error.
