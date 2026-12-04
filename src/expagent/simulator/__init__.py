@@ -15,7 +15,12 @@ from expagent.simulator.config import (
     Unit,
     load_scenario,
 )
-from expagent.simulator.engine import SESSION_COLUMNS, SimulationResult, simulate
+from expagent.simulator.engine import (
+    SESSION_COLUMNS,
+    SimulationResult,
+    simulate,
+    simulate_pre_period,
+)
 from expagent.simulator.summary import realised_lifts, variant_summary
 
 __all__ = [
@@ -36,5 +41,6 @@ __all__ = [
     "load_scenario",
     "realised_lifts",
     "simulate",
+    "simulate_pre_period",
     "variant_summary",
 ]
