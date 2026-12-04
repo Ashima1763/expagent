@@ -44,6 +44,7 @@ class TestKind(StrEnum):
     WELCH_T = "welch_t"
     TWO_PROPORTION_Z = "two_proportion_z"
     DELTA_METHOD_RATIO_Z = "delta_method_ratio_z"
+    CUPED_WELCH_T = "cuped_welch_t"
 
 
 class TestResult(BaseModel):

@@ -2,6 +2,7 @@
 
 The agents decide *which* analysis to run; the functions here do the maths (D-002).
 Every test returns a :class:`TestResult` with the effect, its interval and a p-value.
+CUPED returns a :class:`CUPEDResult` with the adjusted and unadjusted tests.
 Design checks (power, sample size, MDE, SRM and A/A simulation) return their own typed
 results so the Planner and Critic can quote them directly.
 """
@@ -13,6 +14,14 @@ from expagent.stats.aa import (
     summarise_p_values,
 )
 from expagent.stats.continuous import welch_df, welch_ttest, welch_ttest_from_stats
+from expagent.stats.cuped import (
+    CUPEDResult,
+    cuped_adjust,
+    cuped_from_sessions,
+    cuped_planning_sd,
+    cuped_theta,
+    cuped_ttest,
+)
 from expagent.stats.power import (
     MetricType,
     PowerAnalysis,
@@ -38,12 +47,18 @@ __all__ = [
     "SRM_THRESHOLD",
     "AASimulationResult",
     "Alternative",
+    "CUPEDResult",
     "MetricType",
     "PowerAnalysis",
     "RatioEstimate",
     "SRMResult",
     "TestKind",
     "TestResult",
+    "cuped_adjust",
+    "cuped_from_sessions",
+    "cuped_planning_sd",
+    "cuped_theta",
+    "cuped_ttest",
     "delta_method_ratio_test",
     "mde_means",
     "mde_proportions",
