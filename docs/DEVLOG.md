@@ -4,6 +4,35 @@ Newest entries first.
 
 ---
 
+## Day 6: CUPED (2026-12-04)
+
+**Built**
+- `expagent.simulator.simulate_pre_period`: the same riders and drivers over the days *before* the experiment (14 by default, days −14 to −1), with nothing treated, so SRM, novelty and spillover don't apply while the weekly seasonality cycle continues backwards. It draws its shocks, sessions and outcomes from a sixth random stream, so it can't change the experiment itself. City-day designs raise an error, because their units don't exist before the test starts.
+  - To share the generative model, `simulate()` now builds the population, sessions and outcomes through small helpers (`_draw_population`, `_draw_sessions`, `_draw_outcomes`). The random draws happen in the same order, and a fingerprint of every example scenario under all three units was **bit-identical** before and after the refactor.
+- `expagent.stats.cuped`:
+  - `cuped_theta`: `θ = Cov(Y, X) / Var(X)`, the OLS slope of outcome on covariate, estimated from both arms pooled.
+  - `cuped_adjust`: `Y − θ(X − X̄)` with one shared θ and one pooled mean for both arms.
+  - `cuped_ttest`: Welch's test on the adjusted per-unit values. It returns a frozen `CUPEDResult` with the adjusted test (`TestKind.CUPED_WELCH_T`), the unadjusted test on the same units, θ, the pooled correlation, the variance reduction (`1 − se_adj² / se_raw²`), `effective_sample_multiplier` and a one-line `summary()`. A supplied `theta` overrides the estimate (`theta=0` gives the plain Welch test).
+  - `cuped_from_sessions`: per-unit totals straight from experiment and pre-period session rows. Units with no pre-period sessions get a covariate of 0, which is their true pre-period total.
+  - `cuped_planning_sd`: `sd · sqrt(1 − ρ²)`, so the Day 5 calculators can plan a CUPED-analysed test.
+
+**Tests** (42 new, 468 total)
+- Closed forms: θ matches `scipy.stats.linregress`'s slope. `theta=0` reproduces `welch_ttest` field for field. With θ set to the within-arm slope, the CUPED effect equals the treatment coefficient of the OLS regression `Y ~ 1 + T + X` (to 1e-10). The adjusted means and effect match the formula.
+- Theory: with ρ = 0.6 and 100,000 units, the variance reduction is 0.360 (ρ² = 0.36). With an independent covariate it is under 0.5%, and a badly chosen θ makes the variance larger, which `variance_reduction` reports as negative.
+- Monte Carlo (3,000 runs, ρ = 0.7): the CUPED estimate is unbiased (0.97 Monte Carlo SEs from the truth), its variance is 0.506 of the raw estimate's (theory: 0.51) and its 95% intervals cover 94.7%. When treatment gets heavier users by chance, the raw error tracks the imbalance with slope ≈ ρ, while CUPED's slope is about 0.
+- A/A on skewed Poisson–gamma counts: 5.9% false positives in 2,000 runs, which the exact binomial check accepts.
+- Power: `cuped_planning_sd` cuts the plan for d = 0.2 from 394 to 253 units per arm. At 253 per arm, CUPED rejected in 79.4% of 2,000 runs (target 80%), while the raw test on the same data rejected in 59.8%, in line with the calculator's 61.2%.
+- Simulator: over 40 seeds of a rider-randomized test (+5% requests), the CUPED relative lift averages 5.02% (truth 5%) with an SD of 2.2 points against 2.8 for the raw estimate. Each run removes about ρ² of the variance (32% on average), and the interval covers the truth in 38 of 40 runs. On `referral_reward_clean`, CUPED removes 31.5% of the variance.
+- Pre-period: the schema and calendar, the same population as the experiment, determinism, base rates that match the marketplace, no difference between future arms before the test (even with a 25% lift during it), a per-rider correlation with the test period of about 0.56, and seasonality that continues backwards.
+
+**Decisions:** D-019 (pooled θ and a Welch test on the adjusted values), D-020 (pre-period simulated from the same population on its own random stream).
+
+**Carry-over:** CUPED for ratio metrics (delta method on the adjusted numerator and denominator) isn't built yet. The per-unit-total version covers the primary metrics in the example scenarios; the Analyst can add the ratio version if the benchmark needs it.
+
+**Next (Day 7):** group-sequential O'Brien–Fleming boundaries with alpha spending, Bonferroni and Benjamini–Hochberg, with tests that the error rate stays controlled when peeking.
+
+---
+
 ## Day 5: Design checks (2026-12-03)
 
 **Built**
