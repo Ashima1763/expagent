@@ -21,7 +21,7 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 4: Core tests.** Welch's t-test, two-proportion z-test, ratio metrics (delta method), confidence intervals, and a typed `TestResult` model. Tests compare against `scipy` and textbook examples.
 - [x] **Day 5: Design checks.** Power, sample size and minimum detectable effect (MDE) calculators; SRM chi-square check; A/A-test false-positive-rate simulation.
 - [x] **Day 6: CUPED.** Variance reduction using a pre-period covariate, with θ estimation. Tests show reduced variance with an unbiased estimate on simulated data.
-- [ ] **Day 7: Sequential testing and multiple comparisons.** Group-sequential O'Brien–Fleming boundaries (alpha spending), plus Bonferroni and Benjamini–Hochberg corrections. Tests confirm the false-positive rate stays controlled when peeking.
+- [x] **Day 7: Sequential testing and multiple comparisons.** Group-sequential O'Brien–Fleming boundaries (alpha spending), plus Bonferroni and Benjamini–Hochberg corrections. Tests confirm the false-positive rate stays controlled when peeking.
 
 ## Milestone 3: Data layer and agent foundations
 - [ ] **Day 8: Warehouse and metric catalog.** Load simulator output into SQLite; a YAML metric catalog (definitions, guardrail flags, owners); a read-only SQL tool with guardrails (SELECT-only, row limits, timeouts).

@@ -4,6 +4,34 @@ Newest entries first.
 
 ---
 
+## Day 7: Sequential testing and multiple comparisons (2026-12-05)
+
+**Built**
+- `expagent.stats.sequential`: group-sequential designs with Lan–DeMets alpha spending.
+  - `alpha_spent` with O'Brien–Fleming-type (`2 − 2Φ(z_{1−α/2}/√t)`) and Pocock-type (`α·ln(1 + (e − 1)t)`) spending functions.
+  - `group_sequential_design(looks, alpha, alternative, spending)`: efficacy boundaries for equally spaced looks (an int) or any increasing information fractions. Returns a frozen `GroupSequentialDesign` with the z boundaries, the equivalent nominal p-value thresholds, the cumulative alpha and `to_frame()` / `summary()`. Two-sided designs spend alpha / 2 per side with symmetric boundaries.
+  - The numerical engine is the recursive integration of Armitage, McPherson and Rowe: the density of the score process on the continuation region is carried from look to look on a Simpson grid (24 points per SD of the smallest increment). `boundary_crossing_probabilities` exposes it for any boundaries and drift, and the boundary at each look is found with Brent's method.
+  - `sequential_power` and `inflation_factor` (how much bigger the maximum sample must be than the fixed-horizon plan from the Day 5 calculators).
+  - `sequential_test(statistics, design)`: compares the statistics seen so far (z values or `TestResult`s) with the boundaries and returns a `SequentialDecision` (`reject_null`, `continue` or `fail_to_reject`, and the look it stopped at). `z_statistic` maps a t statistic to the z value with the same tail probability.
+- `expagent.stats.multiplicity`: `adjust_p_values` with Bonferroni, Holm (the default) and Benjamini–Hochberg, plus a wrapper for each. It takes raw p-values or `TestResult`s, as a list or a label → value mapping, and returns a frozen `MultipleTestingResult` with adjusted p-values and decisions in input order.
+
+**Tests** (101 new, 569 total)
+- Textbook values: repeated testing at |z| ≥ 1.96 gives 0.083, 0.107, 0.126, 0.142, 0.193, 0.248 and 0.320 for 2–50 looks (Jennison and Turnbull, Table 1.1); the classical Pocock and O'Brien–Fleming constants for 2–10 looks match their Tables 2.1 and 2.3 to three decimals; the Lan–DeMets boundaries for 5 equal looks at two-sided 0.05 are 4.877, 3.357, 2.680, 2.290, 2.031 (O'Brien–Fleming) and 2.438, 2.427, 2.410, 2.397, 2.386 (Pocock), as published.
+- Independent checks: crossing probabilities agree with scipy's multivariate normal CDF to 2e-5 for two- and one-sided boundaries with and without drift, designs with irregular looks spend exactly alpha by that check, per-look crossing rates match 400,000 simulated paths, and doubling the grid resolution moves no boundary by more than 1e-6.
+- Peeking: on 200,000 simulated paths with 5 looks, stopping at the first p < 0.05 gives 14.0% false positives, while the O'Brien–Fleming and Pocock boundaries give 4.94% and 4.96%. In 2,000 A/A tests on skewed (exponential) data with 10 looks, analysed with the toolkit's Welch test, naive peeking gives 19.9% and the boundaries give 5.35% and 4.75%, both accepted by an exact binomial test against 5%.
+- Power: for 5 looks the inflation factor is 1.025 (O'Brien–Fleming) and 1.212 (Pocock), and simulated power at the inflated sample is 80.0% for both, while without inflation it is 79.0% and 71.5%. End to end, `sample_size_means` plans 394 units per arm for d = 0.2, inflation raises the maximum to 404, and over 1,000 simulated tests with Welch tests at each look the design rejected in 79.2% and used 326 units per arm on average (17% fewer than the fixed design).
+- Multiplicity: on the worked example in Benjamini and Hochberg (1995), BH rejects 4 hypotheses and Bonferroni and Holm reject 3; BH adjusted p-values match `scipy.stats.false_discovery_control`; hand-worked adjustments for all three methods; BH ≤ Holm ≤ Bonferroni on random families. In 4,000 simulated families of 10 null tests, no correction gives 41.1% family-wise errors and Bonferroni, Holm and BH give 5.2% each (consistent with the exact 4.9%, 4.9% and 5%). With 15 nulls and 5 real effects, Bonferroni and Holm keep the family-wise error at 3.1% and 3.7% with 49.0% and 50.4% power, and BH's FDR is 3.83% (theory: 3.75%) with 65.2% power. With equicorrelated metrics (ρ = 0.5), BH's FDR is 3.45%.
+
+**Decisions:** D-021 (Lan–DeMets spending, alpha / 2 per side, efficacy boundaries only), D-022 (Holm as the default FWER correction, BH for exploratory families).
+
+**Milestone 2 (statistics toolkit) is complete.**
+
+**Carry-over:** no futility boundaries, and the monitor uses the information fractions it's given. For ratio metrics and CUPED those should be computed from units observed (or variance) rather than calendar days; the Planner and Analyst will set them. CUPED for ratio metrics is still open from Day 6.
+
+**Next (Day 8):** load simulator output into SQLite, a YAML metric catalog (definitions, guardrail flags, owners) and a read-only SQL tool with guardrails (SELECT-only, row limit, timeout).
+
+---
+
 ## Day 6: CUPED (2026-12-04)
 
 **Built**
