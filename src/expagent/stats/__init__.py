@@ -3,8 +3,8 @@
 The agents decide *which* analysis to run; the functions here do the maths (D-002).
 Every test returns a :class:`TestResult` with the effect, its interval and a p-value.
 CUPED returns a :class:`CUPEDResult` with the adjusted and unadjusted tests.
-Design checks (power, sample size, MDE, SRM and A/A simulation) and group-sequential
-designs return their own typed results so the
+Design checks (power, sample size, MDE, SRM and A/A simulation), group-sequential
+designs and multiple-comparison corrections return their own typed results so the
 Planner and Critic can quote them directly.
 """
 
@@ -22,6 +22,14 @@ from expagent.stats.cuped import (
     cuped_planning_sd,
     cuped_theta,
     cuped_ttest,
+)
+from expagent.stats.multiplicity import (
+    CorrectionMethod,
+    MultipleTestingResult,
+    adjust_p_values,
+    benjamini_hochberg,
+    bonferroni,
+    holm,
 )
 from expagent.stats.power import (
     MetricType,
@@ -63,8 +71,10 @@ __all__ = [
     "AASimulationResult",
     "Alternative",
     "CUPEDResult",
+    "CorrectionMethod",
     "GroupSequentialDesign",
     "MetricType",
+    "MultipleTestingResult",
     "PowerAnalysis",
     "RatioEstimate",
     "SRMResult",
@@ -74,7 +84,10 @@ __all__ = [
     "SpendingFunction",
     "TestKind",
     "TestResult",
+    "adjust_p_values",
     "alpha_spent",
+    "benjamini_hochberg",
+    "bonferroni",
     "boundary_crossing_probabilities",
     "cuped_adjust",
     "cuped_from_sessions",
@@ -83,6 +96,7 @@ __all__ = [
     "cuped_ttest",
     "delta_method_ratio_test",
     "group_sequential_design",
+    "holm",
     "inflation_factor",
     "mde_means",
     "mde_proportions",
