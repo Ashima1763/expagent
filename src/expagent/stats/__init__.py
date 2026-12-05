@@ -3,8 +3,9 @@
 The agents decide *which* analysis to run; the functions here do the maths (D-002).
 Every test returns a :class:`TestResult` with the effect, its interval and a p-value.
 CUPED returns a :class:`CUPEDResult` with the adjusted and unadjusted tests.
-Design checks (power, sample size, MDE, SRM and A/A simulation) return their own typed
-results so the Planner and Critic can quote them directly.
+Design checks (power, sample size, MDE, SRM and A/A simulation) and group-sequential
+designs return their own typed results so the
+Planner and Critic can quote them directly.
 """
 
 from expagent.stats.aa import (
@@ -41,6 +42,20 @@ from expagent.stats.ratio import (
     unit_totals,
 )
 from expagent.stats.result import Alternative, TestKind, TestResult
+from expagent.stats.sequential import (
+    GroupSequentialDesign,
+    SequentialDecision,
+    SequentialLook,
+    SequentialStatus,
+    SpendingFunction,
+    alpha_spent,
+    boundary_crossing_probabilities,
+    group_sequential_design,
+    inflation_factor,
+    sequential_power,
+    sequential_test,
+    z_statistic,
+)
 from expagent.stats.srm import SRM_THRESHOLD, SRMResult, srm_check, srm_check_from_assignments
 
 __all__ = [
@@ -48,18 +63,27 @@ __all__ = [
     "AASimulationResult",
     "Alternative",
     "CUPEDResult",
+    "GroupSequentialDesign",
     "MetricType",
     "PowerAnalysis",
     "RatioEstimate",
     "SRMResult",
+    "SequentialDecision",
+    "SequentialLook",
+    "SequentialStatus",
+    "SpendingFunction",
     "TestKind",
     "TestResult",
+    "alpha_spent",
+    "boundary_crossing_probabilities",
     "cuped_adjust",
     "cuped_from_sessions",
     "cuped_planning_sd",
     "cuped_theta",
     "cuped_ttest",
     "delta_method_ratio_test",
+    "group_sequential_design",
+    "inflation_factor",
     "mde_means",
     "mde_proportions",
     "power_means",
@@ -69,6 +93,8 @@ __all__ = [
     "rerandomization_aa",
     "sample_size_means",
     "sample_size_proportions",
+    "sequential_power",
+    "sequential_test",
     "simulate_aa",
     "srm_check",
     "srm_check_from_assignments",
@@ -78,4 +104,5 @@ __all__ = [
     "welch_df",
     "welch_ttest",
     "welch_ttest_from_stats",
+    "z_statistic",
 ]
