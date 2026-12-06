@@ -1,0 +1,78 @@
+# ExpAgent metric catalog (v1).
+#
+# Every metric is a ratio of two sums over the sessions of a randomization unit:
+#   metric = SUM(numerator) / SUM(denominator), analysed per unit with the delta method.
+# `denominator: sessions` counts sessions. Numerators and denominators must be session
+# columns (see expagent.warehouse.schema.METRIC_COLUMNS); NULLs count as 0.
+#
+# Metrics named after a simulator metric (ride_requested, ride_completed, fare,
+# wait_time) are the ones scenarios refer to as primary or guardrail metrics.
+version: 1
+metrics:
+  - name: ride_requested
+    label: Ride requests per session
+    description: Share of app sessions in which the rider requested a ride.
+    numerator: ride_requested
+    denominator: sessions
+    unit: requests / session
+    higher_is_better: true
+    owner: rider-growth
+    tags: [funnel, demand]
+
+  - name: ride_completed
+    label: Completed rides per session
+    description: >-
+      Share of app sessions that ended in a completed ride (request x completion). The
+      usual north-star metric for rider-side experiments.
+    numerator: ride_completed
+    denominator: sessions
+    unit: rides / session
+    higher_is_better: true
+    owner: marketplace
+    tags: [funnel, north-star]
+
+  - name: completion_rate
+    label: Completion rate
+    description: >-
+      Share of ride requests that were completed. Falls when supply can't keep up with
+      demand, so it is a guardrail for demand-side changes.
+    numerator: ride_completed
+    denominator: ride_requested
+    unit: rides / request
+    higher_is_better: true
+    guardrail: true
+    max_relative_degradation: 0.01
+    owner: supply-ops
+    tags: [funnel, supply]
+
+  - name: fare
+    label: Fare per completed ride
+    description: Average fare (INR) of a completed ride.
+    numerator: fare
+    denominator: ride_completed
+    unit: INR / ride
+    higher_is_better: true
+    owner: pricing
+    tags: [revenue]
+
+  - name: revenue_per_session
+    label: Revenue per session
+    description: Fare revenue (INR) per app session, counting sessions without a ride as 0.
+    numerator: fare
+    denominator: sessions
+    unit: INR / session
+    higher_is_better: true
+    owner: pricing
+    tags: [revenue, north-star]
+
+  - name: wait_time
+    label: Wait time per completed ride
+    description: Average minutes from request to pickup over completed rides.
+    numerator: wait_time
+    denominator: ride_completed
+    unit: minutes / ride
+    higher_is_better: false
+    guardrail: true
+    max_relative_degradation: 0.02
+    owner: supply-ops
+    tags: [supply, rider-experience]
