@@ -32,5 +32,5 @@ Build an agentic system that takes an experimentation question in plain language
 - [x] ~~Bayesian alongside frequentist?~~ Frequentist first, Bayesian as a stretch goal (D-006)
 - [x] ~~Data layer~~: SQLite by default, DuckDB optional (D-003)
 - [ ] Which LLM(s): one strong model, or a cheaper model for the Data agent? Will be benchmarked on Day 15 (the interface is provider-agnostic, D-005)
-- [ ] Scope of the metric catalog for v1 (Day 8)
+- [x] ~~Scope of the metric catalog for v1~~: ratios of session sums per unit, with simulator metric names, owners and guardrail tolerances (D-024)
 - [ ] How to score memo quality: a rubric with LLM-as-judge, or human review? (Day 14)

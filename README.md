@@ -95,19 +95,21 @@ pip install -e ".[dev]"
 pytest
 ```
 
-## Repo structure (planned)
+## Repo structure
 
 ```
 expagent/
-├── docs/            # design doc, build plan, devlog, decision log
-├── scenarios/       # YAML experiment scenarios with ground-truth decisions
-├── simulator/       # synthetic marketplace and ground-truth effects
+├── docs/              # design doc, build plan, devlog, decision log
+├── scenarios/         # YAML experiment scenarios with ground-truth decisions
 ├── src/expagent/
-│   ├── agents/      # planner, data, analyst, critic, reporter
-│   ├── tools/       # stats toolkit, SQL tools, metric catalog
-│   └── graph.py     # LangGraph orchestration
-├── evals/           # benchmark scenarios and scoring
-└── app/             # Streamlit demo
+│   ├── simulator/     # synthetic marketplace, ground-truth effects, injected problems
+│   ├── stats/         # stats toolkit: tests, power, SRM, CUPED, sequential, multiplicity
+│   ├── warehouse/     # SQLite warehouse, YAML metric catalog, guarded read-only SQL tool
+│   ├── agents/        # (planned) planner, data, analyst, critic, reporter
+│   └── graph.py       # (planned) orchestration, with an optional LangGraph adapter
+├── tests/             # pytest suite
+├── evals/             # (planned) benchmark scenarios and scoring
+└── app/               # (planned) Streamlit demo
 ```
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the detailed design and open questions.

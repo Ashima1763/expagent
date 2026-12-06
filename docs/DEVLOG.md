@@ -4,6 +4,33 @@ Newest entries first.
 
 ---
 
+## Day 8: Warehouse and metric catalog (2026-12-06)
+
+**Built**
+- `expagent.warehouse`, the data layer the Data agent will query:
+  - `schema`: six documented tables (`experiments`, `riders`, `drivers`, `assignments`, `sessions`, `pre_period_sessions`), all keyed by `experiment_id`, with CHECK constraints, primary keys and indexes on `(experiment_id, unit_id)` and `(experiment_id, day)`. `schema_text()` describes every column for an agent's prompt.
+  - `Warehouse`: a SQLite database in a file or in memory (a named shared-cache database, so read-only tools can open their own connection). `load(result, pre_period=...)` writes one simulated experiment in a single transaction: booleans as 0/1, missing fares and wait times as NULL, city and day for city-day units. Ground truth, pathologies and latent traits are never written (D-023). `build_warehouse(scenarios, pre_period_days=...)` simulates and loads a list of scenarios. The default 20,000-rider example plus a 14-day pre-period (336,674 sessions) loads in about a second.
+  - `MetricCatalog` / `MetricDefinition`: typed metric definitions loaded from YAML, with the default catalog (`metrics.yaml`) shipped as package data. Each metric is a ratio of two session sums per unit with a direction, an owner and tags; guardrails state a maximum relative degradation and `is_degraded()` applies it in the right direction. Six metrics: `ride_requested`, `ride_completed`, `completion_rate` (guardrail, 1%), `fare`, `revenue_per_session` and `wait_time` (guardrail, 2%). Unknown names raise with close-match suggestions (D-024).
+  - `ReadOnlySQLTool`: runs agent-written SQL behind a static SELECT-only check, a read-only connection (`mode=ro` and `PRAGMA query_only`) and a SQLite authorizer; results are capped at `max_rows` with a `truncated` flag, and a progress handler stops queries past `timeout_s`. Returns a frozen `QueryResult` (`to_frame()`, `to_text()` for an agent's context) and raises typed `UnsafeQueryError`, `QueryTimeoutError` or `QueryError` (D-025).
+  - `queries`: `unit_totals_sql` and `arm_moments_sql` compile a catalog metric into parameterised SQL, and `metric_test` runs the delta-method test from the two per-arm aggregate rows.
+- `expagent.stats`: `UnitMoments`, `ratio_estimate_from_moments` and `delta_method_ratio_test_from_moments`, the ratio test from per-arm sufficient statistics (count, sums, sums of squares and cross-products). The existing functions now share private helpers; their results are unchanged.
+
+**Tests** (182 new, 751 total)
+- Agreement with the pandas path: for every catalog metric under rider, driver and city-day randomization, the SQL per-unit totals equal `stats.unit_totals` row for row, and `metric_test` equals `ratio_test_from_sessions` (estimates to 1e-10, SE, statistic, p-value and lift to 1e-7; in practice about 1e-14). Pre-period totals match pandas exactly.
+- Moments form: matches the raw-totals ratio estimate and test for all three alternatives, including fare-sized totals with sums of squares around 1e10 (SE to 1e-8), reduces to `s/√n` with unit denominators, and rejects too few units, a zero or negative denominator sum and non-finite sums.
+- Loader: every column of `sessions` round-trips exactly for all three unit types (NULL exactly where no ride was completed), the session arm always matches the assignment log, city-day assignments carry their city and day, the experiment row holds only the registered design, and no schema column could leak ground truth. A load that fails on its last row leaves the warehouse empty, duplicate ids are refused, a pre-period from another population is refused, and file warehouses persist across reopening.
+- SQL tool: 12 read-only queries accepted (keywords inside strings, comments and quoted identifiers, `replace()`, a trailing `;`) and 12 rejected (writes, PRAGMA, ATTACH, stacked statements, `WITH ... DELETE`). With the static check bypassed, the authorizer refuses DELETE, UPDATE, INSERT, DROP, CREATE, ATTACH, PRAGMA and `load_extension`; with the authorizer off, `query_only` still refuses writes; with both off, a file warehouse's `mode=ro` connection still does. A recursive CTE that never ends is stopped at the 0.5 s timeout and the tool keeps working; row limits truncate and say so, and `query_frame` refuses truncated results.
+- Catalog: loads, is frozen, covers every simulator metric and every metric the example scenarios use, round-trips through YAML, and rejects unknown or injected columns, identical numerator and denominator, guardrails without a tolerance, duplicate names and extra fields.
+- End to end: counting units per arm in SQL and running `srm_check` flags `surge_banner_srm` and not `referral_reward_clean`, and the clean example's primary metric read through the warehouse is significant with an interval that covers the 4% ground truth.
+
+**Decisions:** D-023 (observable data only, keyed by experiment), D-024 (metrics as ratios of session sums, simulator names, sufficient statistics from SQL), D-025 (layered SQL guardrails). The design doc's open question on the scope of the metric catalog is closed.
+
+**Carry-over:** the catalog can't express percentile or distinct-count metrics, and there is no SQL path for CUPED yet (the pre-period unit totals are there, the join and adjustment will come with the Analyst). Futility boundaries and CUPED for ratio metrics are still open from Days 6–7.
+
+**Next (Day 9):** agent core: typed pydantic messages between agents, a provider-agnostic `LLMClient` (Anthropic and OpenAI adapters as optional extras), a deterministic `ScriptedLLM` for tests, and a tool registry that will wrap the stats toolkit and the SQL tool.
+
+---
+
 ## Day 7: Sequential testing and multiple comparisons (2026-12-05)
 
 **Built**

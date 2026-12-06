@@ -24,7 +24,7 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 7: Sequential testing and multiple comparisons.** Group-sequential O'Brien–Fleming boundaries (alpha spending), plus Bonferroni and Benjamini–Hochberg corrections. Tests confirm the false-positive rate stays controlled when peeking.
 
 ## Milestone 3: Data layer and agent foundations
-- [ ] **Day 8: Warehouse and metric catalog.** Load simulator output into SQLite; a YAML metric catalog (definitions, guardrail flags, owners); a read-only SQL tool with guardrails (SELECT-only, row limits, timeouts).
+- [x] **Day 8: Warehouse and metric catalog.** Load simulator output into SQLite; a YAML metric catalog (definitions, guardrail flags, owners); a read-only SQL tool with guardrails (SELECT-only, row limits, timeouts).
 - [ ] **Day 9: Agent core.** Typed pydantic messages between agents, a provider-agnostic `LLMClient` interface (Anthropic and OpenAI adapters as optional extras), a deterministic `ScriptedLLM` for tests, and a tool registry.
 - [ ] **Day 10: Analyst agent (single-agent baseline).** Picks and runs the right stats tools for a question and returns a structured analysis.
 
