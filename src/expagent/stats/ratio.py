@@ -86,13 +86,110 @@ def ratio_estimate(numerator: ArrayLike, denominator: ArrayLike) -> RatioEstimat
     if mean_x == 0.0:
         raise ValueError("the denominator sums to zero; the ratio is undefined")
 
-    n = y.size
-    ratio = float(np.mean(y)) / mean_x
     cov = np.cov(y, x, ddof=1)
-    var_y, cov_xy, var_x = float(cov[0, 0]), float(cov[0, 1]), float(cov[1, 1])
+    return _ratio_from_moments(
+        n=y.size,
+        mean_y=float(np.mean(y)),
+        mean_x=mean_x,
+        var_y=float(cov[0, 0]),
+        var_x=float(cov[1, 1]),
+        cov_xy=float(cov[0, 1]),
+    )
+
+
+def _ratio_from_moments(
+    *, n: int, mean_y: float, mean_x: float, var_y: float, var_x: float, cov_xy: float
+) -> RatioEstimate:
+    """Delta-method ratio estimate from per-unit means and (co)variances (``ddof=1``)."""
+    ratio = mean_y / mean_x
     variance = (var_y - 2.0 * ratio * cov_xy + ratio**2 * var_x) / (n * mean_x**2)
     # The quadratic form equals Var(Y - R X) / (n X̄²) >= 0; clip rounding noise.
     return RatioEstimate(ratio=ratio, standard_error=math.sqrt(max(variance, 0.0)), n_units=n)
+
+
+@dataclass(frozen=True)
+class UnitMoments:
+    """Sufficient statistics of the per-unit totals in one arm.
+
+    The delta-method ratio test only needs, per arm, the number of units and the first
+    and second moments of the per-unit numerator ``Y_i`` and denominator ``X_i``. A
+    warehouse can compute them with one ``GROUP BY`` (see
+    :func:`expagent.warehouse.arm_moments_sql`), so the analysis never has to pull one
+    row per unit.
+
+    Attributes:
+        n_units: Number of randomization units.
+        sum_numerator: ``Σ Y_i``.
+        sum_denominator: ``Σ X_i``.
+        sum_numerator_sq: ``Σ Y_i²``.
+        sum_denominator_sq: ``Σ X_i²``.
+        sum_cross: ``Σ Y_i X_i``.
+    """
+
+    n_units: int
+    sum_numerator: float
+    sum_denominator: float
+    sum_numerator_sq: float
+    sum_denominator_sq: float
+    sum_cross: float
+
+    @classmethod
+    def from_totals(cls, numerator: ArrayLike, denominator: ArrayLike) -> UnitMoments:
+        """Moments of per-unit totals held in memory (the inverse of a SQL roll-up)."""
+        y = as_sample(numerator, "numerator", min_size=1)
+        x = as_sample(denominator, "denominator", min_size=1)
+        if y.size != x.size:
+            raise ValueError(f"numerator and denominator differ in length: {y.size} vs {x.size}")
+        return cls(
+            n_units=int(y.size),
+            sum_numerator=float(np.sum(y)),
+            sum_denominator=float(np.sum(x)),
+            sum_numerator_sq=float(np.sum(y * y)),
+            sum_denominator_sq=float(np.sum(x * x)),
+            sum_cross=float(np.sum(y * x)),
+        )
+
+
+def ratio_estimate_from_moments(moments: UnitMoments) -> RatioEstimate:
+    """:func:`ratio_estimate` from an arm's :class:`UnitMoments` instead of raw totals.
+
+    The (co)variances are recovered as ``(Σ a b − Σ a Σ b / n) / (n − 1)``, which agrees
+    with :func:`ratio_estimate` up to floating-point rounding.
+
+    Raises:
+        ValueError: on non-finite sums, fewer than 2 units, a negative denominator sum,
+            negative sums of squares or a zero denominator sum.
+    """
+    m = moments
+    sums = (
+        m.sum_numerator,
+        m.sum_denominator,
+        m.sum_numerator_sq,
+        m.sum_denominator_sq,
+        m.sum_cross,
+    )
+    if not all(math.isfinite(v) for v in sums):
+        raise ValueError("moments must be finite")
+    if m.n_units < 2:
+        raise ValueError(f"need at least 2 units, got {m.n_units}")
+    if m.sum_denominator < 0 or m.sum_numerator_sq < 0 or m.sum_denominator_sq < 0:
+        raise ValueError("denominator sums and sums of squares must be non-negative")
+    if m.sum_denominator == 0.0:
+        raise ValueError("the denominator sums to zero; the ratio is undefined")
+
+    n = m.n_units
+
+    def covariance(sum_ab: float, sum_a: float, sum_b: float) -> float:
+        return (sum_ab - sum_a * sum_b / n) / (n - 1)
+
+    return _ratio_from_moments(
+        n=n,
+        mean_y=m.sum_numerator / n,
+        mean_x=m.sum_denominator / n,
+        var_y=max(covariance(m.sum_numerator_sq, m.sum_numerator, m.sum_numerator), 0.0),
+        var_x=max(covariance(m.sum_denominator_sq, m.sum_denominator, m.sum_denominator), 0.0),
+        cov_xy=covariance(m.sum_cross, m.sum_numerator, m.sum_denominator),
+    )
 
 
 def delta_method_ratio_test(
@@ -114,10 +211,40 @@ def delta_method_ratio_test(
     Raises:
         ValueError: see :func:`ratio_estimate`; also if both standard errors are 0.
     """
-    check_alpha(alpha)
-    alternative = Alternative(alternative)
     c = ratio_estimate(numerator_control, denominator_control)
     t = ratio_estimate(numerator_treatment, denominator_treatment)
+    return _ratio_test(c, t, alpha=alpha, alternative=alternative, metric=metric)
+
+
+def delta_method_ratio_test_from_moments(
+    control: UnitMoments,
+    treatment: UnitMoments,
+    *,
+    alpha: float = 0.05,
+    alternative: Alternative | str = Alternative.TWO_SIDED,
+    metric: str | None = None,
+) -> TestResult:
+    """:func:`delta_method_ratio_test` from each arm's :class:`UnitMoments`.
+
+    This is the form to use after aggregating in SQL: the result matches the test on the
+    raw per-unit totals up to floating-point rounding.
+    """
+    c = ratio_estimate_from_moments(control)
+    t = ratio_estimate_from_moments(treatment)
+    return _ratio_test(c, t, alpha=alpha, alternative=alternative, metric=metric)
+
+
+def _ratio_test(
+    c: RatioEstimate,
+    t: RatioEstimate,
+    *,
+    alpha: float,
+    alternative: Alternative | str,
+    metric: str | None,
+) -> TestResult:
+    """z-test of ``t.ratio - c.ratio`` with independent delta-method standard errors."""
+    check_alpha(alpha)
+    alternative = Alternative(alternative)
     se = math.hypot(c.standard_error, t.standard_error)
     if se == 0.0:
         raise ValueError("both arms have zero variance; the test is undefined")

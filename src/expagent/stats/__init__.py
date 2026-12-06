@@ -44,8 +44,11 @@ from expagent.stats.power import (
 from expagent.stats.proportions import two_proportion_ztest
 from expagent.stats.ratio import (
     RatioEstimate,
+    UnitMoments,
     delta_method_ratio_test,
+    delta_method_ratio_test_from_moments,
     ratio_estimate,
+    ratio_estimate_from_moments,
     ratio_test_from_sessions,
     unit_totals,
 )
@@ -84,6 +87,7 @@ __all__ = [
     "SpendingFunction",
     "TestKind",
     "TestResult",
+    "UnitMoments",
     "adjust_p_values",
     "alpha_spent",
     "benjamini_hochberg",
@@ -95,6 +99,7 @@ __all__ = [
     "cuped_theta",
     "cuped_ttest",
     "delta_method_ratio_test",
+    "delta_method_ratio_test_from_moments",
     "group_sequential_design",
     "holm",
     "inflation_factor",
@@ -103,6 +108,7 @@ __all__ = [
     "power_means",
     "power_proportions",
     "ratio_estimate",
+    "ratio_estimate_from_moments",
     "ratio_test_from_sessions",
     "rerandomization_aa",
     "sample_size_means",
