@@ -82,7 +82,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 - [x] Problem framing and architecture design
 - [x] **M1:** Marketplace simulator with ground-truth effects and injected problems (SRM, novelty, spillover, seasonality), each tested as detectable
 - [x] **M2:** Stats toolkit (Welch t-test, two-proportion z-test, delta-method ratio metrics, power / sample size / MDE, SRM check, A/A simulation, CUPED, group-sequential O'Brien–Fleming and Pocock boundaries, Bonferroni / Holm / Benjamini–Hochberg), checked against scipy, textbook tables and simulation
-- [ ] **M3:** Single-agent baseline (Analyst only). *In progress:* the agent core is done (typed messages, provider-agnostic `LLMClient` with Anthropic / OpenAI adapters, deterministic `ScriptedLLM`, typed tool registry wrapping the SQL tool and stats toolkit, tool-use loop with a trace)
+- [x] **M3:** Single-agent baseline: agent core (typed messages, provider-agnostic `LLMClient` with Anthropic / OpenAI adapters, `ScriptedLLM`, typed tool registry, tool loop with a trace) and the Analyst agent with SRM, metric, daily-lift (novelty) and interim-boundary tools
 - [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
 - [ ] **M5:** Evaluation harness, benchmark results and ablations
 - [ ] **M6:** Streamlit demo and write-up
@@ -105,8 +105,8 @@ expagent/
 │   ├── simulator/     # synthetic marketplace, ground-truth effects, injected problems
 │   ├── stats/         # stats toolkit: tests, power, SRM, CUPED, sequential, multiplicity
 │   ├── warehouse/     # SQLite warehouse, YAML metric catalog, guarded read-only SQL tool
-│   ├── agents/        # agent core: typed messages, LLM clients, tool registry, tool loop
-│   │                  #   (planner, data, analyst, critic and reporter agents are next)
+│   ├── agents/        # agent core (messages, LLM clients, tools, loop) and the Analyst
+│   │                  #   (planner, data, critic and reporter agents are next)
 │   └── graph.py       # (planned) orchestration, with an optional LangGraph adapter
 ├── tests/             # pytest suite
 ├── evals/             # (planned) benchmark scenarios and scoring

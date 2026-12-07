@@ -26,7 +26,7 @@ The next day to build is the **first unchecked box** below.
 ## Milestone 3: Data layer and agent foundations
 - [x] **Day 8: Warehouse and metric catalog.** Load simulator output into SQLite; a YAML metric catalog (definitions, guardrail flags, owners); a read-only SQL tool with guardrails (SELECT-only, row limits, timeouts).
 - [x] **Day 9: Agent core.** Typed pydantic messages between agents, a provider-agnostic `LLMClient` interface (Anthropic and OpenAI adapters as optional extras), a deterministic `ScriptedLLM` for tests, and a tool registry.
-- [ ] **Day 10: Analyst agent (single-agent baseline).** Picks and runs the right stats tools for a question and returns a structured analysis.
+- [x] **Day 10: Analyst agent (single-agent baseline).** Picks and runs the right stats tools for a question and returns a structured analysis.
 
 ## Milestone 4: Multi-agent system
 - [ ] **Day 11: Planner and Data agents.** Hypothesis → design spec (metrics, unit, MDE, duration); design spec → validated SQL and a dataset.

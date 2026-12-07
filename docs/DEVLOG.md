@@ -4,6 +4,35 @@ Newest entries first.
 
 ---
 
+## Day 10: Analyst agent, the single-agent baseline (2026-12-07)
+
+**Built**
+- Interim reads and per-day aggregates in the warehouse: `metric_test`, `fetch_arm_moments` and the new `fetch_daily_moments` take `max_day`, `daily_arm_moments_sql` aggregates each unit's sessions per day and arm, `Warehouse.load(..., observed_days=k)` loads a snapshot of a test that is still running, and `fetch_design` reads the registered design back with the number of days observed (`RegisteredDesign`, with `complete` and `summary()`).
+- `expagent.stats.trend`: `daily_lift` (log lift on one day from each arm's unit moments, with a delta-method SE) and `lift_trend`, which tests the first `early_days` days against the rest at alpha = 0.01 and reports the late-window lift and a descriptive slope. A "fading" lift is the novelty pattern (D-029).
+- Three new tools: `describe_experiment`, `daily_lift` and `interim_check` (the primary metric's z on the data so far against an O'Brien–Fleming boundary for the observed information fraction, using the Day 7 code). `metric_test` takes `through_day`.
+- `expagent.agents.analyst`:
+  - `AnalysisRequest` (experiment, question, primary and guardrail metrics with directions and tolerances, alpha, planned days, `through_day` for an interim read, Critic feedback), built from the registered design with `from_design`.
+  - `AnalystAgent`: runs the tool loop with seven tools and a system prompt, parses an `AnalystVerdict` (retrying with a correction when the JSON doesn't parse), and assembles an `Analysis` whose numbers all come from tool values, filling in any primary or guardrail test the model skipped (D-030). `assess_guardrail` applies the breach rule.
+  - `run_analyst_baseline`: the single-agent baseline (the Analyst alone on the registered design).
+- `expagent.agents.policies`: deterministic stand-ins for a model (D-031), with helpers to read the request block and the tool calls and results from a conversation, and `AnalystPolicy` in a naive and a thorough version.
+
+**Tests** (56 new, 961 total, 2 skipped as before)
+- Trend: the contrast, its p-value and the window lifts match a hand computation, the slope and its SE match `numpy.polyfit(..., cov="unscaled")`, the order of days doesn't matter, a shared offset on every day leaves the test unchanged, 4,000 null series with a shared random offset reject at a rate an exact binomial test accepts, an exponential decay is flagged in more than 80% of 500 synthetic series, and growing or recovering lifts are classified correctly. On simulated data (40,000 riders, novelty multiplier 8), the warehouse's daily lifts equal pandas on the session rows, the novelty experiment is flagged and its clean twin is not.
+- Interim reads: for all three unit types and three cut-off days, the warehouse test equals the pandas test on the first days' sessions; daily moments match the session rows; a snapshot load keeps only the observed days and the full assignment log, and refuses days outside the plan.
+- Tools: `describe_experiment`, `metric_test` with `through_day`, `daily_lift`, and `interim_check` (information fraction 7/14 and the published 2.963 boundary at half the information; a final read is refused). Every experiment-level tool reports an unknown experiment the same way.
+- Analyst: the request is built from the registered design (final and interim), the guardrail rule is checked in six cases, the numbers in the `Analysis` equal direct warehouse tests, a skipped guardrail is filled in and recorded, tests with a different alternative or day range are not used, a verdict that doesn't parse is retried with a correction and the agent gives up after the retry cap, and the prompt carries the request, the Critic's feedback and the output schema.
+- Policies on the examples: the naive policy ships the SRM example and a 3-day snapshot of the clean example; the thorough policy returns `iterate` for both (SRM detected; interim z = 3.07 doesn't cross the boundary), ships the clean example and doesn't ship the spillover example (its fare guardrail falls 12%). Feedback makes the naive policy run the requested check.
+
+**Decisions:** D-029 (novelty as an early-vs-rest contrast), D-030 (numbers from tools, filled-in tests, guardrail breach rule), D-031 (deterministic policies stand in for a model offline).
+
+**Findings worth recording:** the novelty example (20,000 riders) is not flagged by the daily-lift test, so the pooled lift of +1.9% (truth +1%) looks like a clean win even to the thorough policy. Novelty detection needs larger tests; the Day 14 benchmark will size novelty scenarios accordingly. The spillover example is caught only by accident here (its fare guardrail breaches); nothing yet checks interference.
+
+**Milestone 3 (single-agent baseline) is complete.**
+
+**Next (Day 11):** the Planner (question → design spec with metrics, unit, MDE, power and duration) and the Data agent (design spec → validated dataset).
+
+---
+
 ## Day 9: Agent core (2026-12-07)
 
 **Built**
