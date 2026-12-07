@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "expagent"
-version = "0.0.1"
+version = "0.1.0"
 description = "An agentic AI analyst for A/B testing in two-sided marketplaces"
 readme = "README.md"
 license = { text = "MIT" }
