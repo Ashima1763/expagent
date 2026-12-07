@@ -107,8 +107,8 @@ expagent/
 │   ├── warehouse/     # SQLite warehouse, YAML metric catalog, guarded read-only SQL tool
 │   ├── agents/        # agent core (messages, LLM clients, tools, loop), the five agents,
 │   │                  #   offline policies and the state-machine orchestrator
+│   └── eval/          # generated benchmark, scoring and runner
 ├── tests/             # pytest suite
-├── evals/             # (planned) benchmark scenarios and scoring
 └── app/               # (planned) Streamlit demo
 ```
 

@@ -4,6 +4,26 @@ Newest entries first.
 
 ---
 
+## Day 14: Benchmark suite (2026-12-07)
+
+**Built**
+- `expagent.eval.benchmark`: `generate_benchmark(seed, counts, scale)` returns 50 `BenchmarkCase`s by default, in nine categories (D-039). Each case holds a full `ExperimentScenario` with its ground truth, the question asked, the days of data available when it is asked (early reads only), the expected decision and the problem a careful analyst should flag. `scale` shrinks every market for quick tests.
+- `expagent.eval.scoring`: `score_case` turns a `RunResult` into a `CaseScore` (decision, estimate and interval of the primary relative lift, problems flagged by the Critic or the Analyst's own checks, revisions, model calls, wall-clock time, error) with `correct`, `abs_error`, `covered`, `detected` and `false_alarms` (D-040). `summarise`, `accuracy_by_category`, `detection_by_problem` and `effect_error_by_category` aggregate the scores.
+- `expagent.eval.runner`: `load_cases` simulates every case into one warehouse (14-day pre-periods; early reads loaded as snapshots), `System` pairs a `PipelineConfig` with a model factory, `default_systems()` defines the ablation (the naive analyst alone, in the pipeline without a Critic, and in the full pipeline, plus the thorough analyst alone for reference), `run_benchmark` runs them and returns a `BenchmarkReport`, and `markdown_table` renders results without needing `tabulate`.
+
+**Tests** (14 new, 1,054 total, 2 skipped)
+- Generator: 50 cases with unique ids and the default counts, labels consistent with the categories and with the Critic's issue codes, deterministic for a seed and different across seeds, every category's parameters in range (clean wins on both rider and driver units, guardrail breaches raising wait time by at least 7%, SRM shares of 53–56%, 50,000-rider novelty tests, spillover and supply wins on completed rides inheriting the request lift, early reads at 3–5 days, underpowered tests under 4,000 riders), `scale` and `counts`, and validation of inconsistent cases.
+- Scores: correctness, absolute error, coverage, detection and false alarms on hand-built scores, including failed runs and cases without a problem.
+- Runner, on a small benchmark (one clean win, one SRM case, one early read, at a quarter of the market size, against the baseline and full systems): the early read is loaded with exactly its observed days; every run succeeds; the full pipeline detects SRM and peeking and decides correctly while the baseline misses the SRM; the summary's accuracy, recall and effect error equal the per-case scores; the tables have the expected shape; the Markdown table formats percentages and missing values.
+
+**First full run** (to check the runner before writing up results on Day 15): loading the 50 cases takes about a minute and running four systems about another 1.5 minutes. One clean win (driver-randomized) is declined by every system because its wait-time guardrail came out significant by chance (+4.6%, p = 0.010, true lift 0): a genuine false positive that stays in the benchmark.
+
+**Decisions:** D-039 (one category per thing worth testing, honest labels), D-040 (what is scored and how). The design doc's open question on scoring memo quality is closed for v0.1: decisions, effects and problems are scored, the prose is not.
+
+**Next (Day 15):** run the systems on the benchmark over several seeds and write `docs/RESULTS.md`.
+
+---
+
 ## Day 13: Reporter and orchestrator (2026-12-07)
 
 **Built**

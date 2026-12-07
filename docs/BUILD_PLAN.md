@@ -34,7 +34,7 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 13: Reporter and orchestrator.** Decision-memo generator (ship / don't ship / iterate) and a state-machine orchestrator connecting Planner → Data → Analyst ⇄ Critic → Reporter, with a full end-to-end test using `ScriptedLLM`.
 
 ## Milestone 5: Evaluation
-- [ ] **Day 14: Benchmark suite.** About 50 generated scenarios with ground-truth decisions, plus scoring: decision accuracy, effect error, CI coverage, problem-detection recall.
+- [x] **Day 14: Benchmark suite.** About 50 generated scenarios with ground-truth decisions, plus scoring: decision accuracy, effect error, CI coverage, problem-detection recall.
 - [ ] **Day 15: Results and ablations.** Run the baseline vs. the full system, with and without the critic; write results tables and plots to `docs/RESULTS.md`.
 
 ## Milestone 6: Demo and release
