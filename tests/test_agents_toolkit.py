@@ -74,7 +74,7 @@ def test_describe_schema_and_metrics(toolkit):
 
 class TestRunSQL:
     def test_counts_rows(self, toolkit, loaded):
-        wh, results = loaded
+        _, results = loaded
         out = run(
             toolkit,
             "run_sql",
@@ -83,7 +83,7 @@ class TestRunSQL:
         )
         assert not out.is_error and out.output.startswith("experiment_id | n")
         counts = {r[0]: r[1] for r in out.value.rows}
-        for unit, (result, _) in results.items():
+        for result, _ in results.values():
             assert counts[result.scenario.name] == len(result.sessions)
 
     def test_row_limit_is_clamped_to_the_guardrail(self, toolkit):
