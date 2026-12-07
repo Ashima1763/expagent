@@ -85,7 +85,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 - [x] **M3:** Single-agent baseline: agent core (typed messages, provider-agnostic `LLMClient` with Anthropic / OpenAI adapters, `ScriptedLLM`, typed tool registry, tool loop with a trace) and the Analyst agent with SRM, metric, daily-lift (novelty) and interim-boundary tools
 - [x] **M4:** Full multi-agent graph: Planner (design spec and power plan), Data agent (validation checks), Analyst ⇄ Critic review loop (SRM, peeking, interference, novelty, power, guardrail and multiplicity checks, optional LLM judge) and Reporter (decision memo), run by a typed state machine
 - [x] **M5:** Evaluation harness, benchmark results and ablations: 50-case benchmark × 3 seeds; the full pipeline decides correctly in 90% of cases against 39% for the analyst alone (offline policies, see [RESULTS](docs/RESULTS.md))
-- [ ] **M6:** Streamlit demo and write-up
+- [ ] **M6:** Streamlit demo and write-up. *In progress:* `expagent` CLI, Streamlit demo and LangGraph adapter are done; the final write-up and the v0.1.0 release are next
 
 ## Quick start (dev)
 
@@ -109,7 +109,7 @@ expagent/
 │   │                  #   offline policies and the state-machine orchestrator
 │   └── eval/          # generated benchmark, scoring and runner
 ├── tests/             # pytest suite
-└── app/               # (planned) Streamlit demo
+└── app/               # Streamlit demo (optional extra)
 ```
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the detailed design and open questions.

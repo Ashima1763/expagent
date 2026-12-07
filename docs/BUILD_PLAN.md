@@ -38,5 +38,5 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 15: Results and ablations.** Run the baseline vs. the full system, with and without the critic; write results tables and plots to `docs/RESULTS.md`.
 
 ## Milestone 6: Demo and release
-- [ ] **Day 16: Interfaces.** CLI (`expagent run --scenario …`), a Streamlit demo app (optional extra), and an optional LangGraph adapter for the orchestrator.
+- [x] **Day 16: Interfaces.** CLI (`expagent run --scenario …`), a Streamlit demo app (optional extra), and an optional LangGraph adapter for the orchestrator.
 - [ ] **Day 17: Release.** Final README with results, architecture and quick-start; tag `v0.1.0`.

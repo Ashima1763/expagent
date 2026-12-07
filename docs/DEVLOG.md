@@ -4,6 +4,30 @@ Newest entries first.
 
 ---
 
+## Day 16: Interfaces (2026-12-07)
+
+**Built**
+- The orchestrator now exposes its state machine: `start(question)` returns a public `RunState`, `step(state)` runs one stage and moves to the next (with the same failure handling and transition checks), `result(state)` builds the `RunResult`, and `run` is a loop over `step`.
+- `expagent.pipeline`: `load_scenario_into`, `make_models` (`offline`, `offline-thorough`, `anthropic`, `openai`; the real providers need a model name and the `llm` extra) and `run_scenario`, which simulates a scenario, optionally as an interim snapshot or in a SQLite file, and runs any pipeline on it (D-042).
+- The `expagent` command (registered in `pyproject.toml`): `expagent run --scenario path.yaml [--pipeline full|no_critic|baseline] [--observed-days N] [--llm ...] [--model ...] [--memo out.md] [--trace out.jsonl] [--db file]` prints the decision memo, the stages taken and the scenario's expected decision; `expagent bench ...` runs the benchmark. Errors such as a missing file or a provider without a model exit with code 2 and a message.
+- `expagent.demo` and `app/streamlit_app.py`: a Streamlit demo (the `app` extra) to build a scenario from a few controls (lift, primary metric, unit, market size, wait-time change, SRM, novelty, spillover) or pick an example, choose the pipeline and the days of data, and read the decision, the estimated against the true lift, the memo, the Critic's reviews and the trace.
+- `expagent.agents.langgraph_adapter`: `build_graph(orchestrator)` and `run_with_langgraph(orchestrator, question)`, with LangGraph imported lazily (D-043).
+
+**Tests** (18 new, 1,078 total; 5 skipped: the two SDK tests from Day 9, the two LangGraph equivalence tests and the Streamlit smoke test, because those packages aren't installed here)
+- The orchestrator can be stepped one stage at a time, gives a partial result mid-run, and refuses to step a finished run.
+- `make_models` for every provider, including clear errors for a missing model name and a missing SDK; `run_scenario` with the full and baseline pipelines (an SRM scenario is `iterate` and `ship` respectively), a custom question, a SQLite file and an interim read; switchbacks get no pre-period.
+- CLI: `run` on the SRM example prints the memo, the stages and the expected decision, and writes the memo and a trace with every event kind; `--pipeline baseline` ships it; a provider without a model and a missing file exit with code 2; `bench` writes the tables; `--version` and the help work.
+- Demo helpers: the four examples are found, custom scenarios carry every control, and the issue and trace tables match the run.
+- LangGraph: building a graph without LangGraph raises an error naming the extra. The equivalence test (same stages and decision as the core orchestrator, for the full and baseline pipelines) is skipped here.
+
+**Decisions:** D-042 (interfaces are thin layers over shared helpers, offline by default), D-043 (the LangGraph adapter drives the core state machine).
+
+**Not verified here:** the Streamlit app and the LangGraph adapter have not been run, because neither package could be installed (no network access). Both are covered by tests that will run where the extras are installed.
+
+**Next (Day 17):** release: the final README with results, architecture and quick start, version 0.1.0 and the `v0.1.0` tag.
+
+---
+
 ## Day 15: Results and ablations (2026-12-07)
 
 **Built**
