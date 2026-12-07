@@ -135,6 +135,28 @@ def arm_moments_sql(metric: MetricDefinition, *, through_day: bool = False) -> s
     )
 
 
+def pooled_moments_sql(metric: MetricDefinition, table: str = "pre_period_sessions") -> str:
+    """Sufficient statistics of the per-unit totals of ``metric`` over all units in
+    ``table`` (one row, no split by arm), e.g. for planning from the pre-period."""
+    _check_table(table)
+    units = _totals_select(metric, table, with_variant=False).replace("\n", "\n    ")
+    return f"WITH units AS (\n    {units}\n)\nSELECT\n{_MOMENT_COLUMNS}FROM units"
+
+
+def fetch_pooled_moments(
+    tool: ReadOnlySQLTool,
+    metric: MetricDefinition,
+    experiment_id: str,
+    table: str = "pre_period_sessions",
+) -> UnitMoments | None:
+    """Run :func:`pooled_moments_sql`; ``None`` if the table has no rows for the
+    experiment."""
+    frame = tool.query_frame(pooled_moments_sql(metric, table), {"experiment_id": experiment_id})
+    if frame.empty or int(frame.iloc[0]["n_units"]) == 0:
+        return None
+    return _moments(frame.iloc[0])
+
+
 def daily_arm_moments_sql(metric: MetricDefinition, *, through_day: bool = False) -> str:
     """Per-day, per-arm sufficient statistics of each unit's totals on that day.
 
@@ -231,6 +253,8 @@ __all__ = [
     "daily_arm_moments_sql",
     "fetch_arm_moments",
     "fetch_daily_moments",
+    "fetch_pooled_moments",
     "metric_test",
+    "pooled_moments_sql",
     "unit_totals_sql",
 ]

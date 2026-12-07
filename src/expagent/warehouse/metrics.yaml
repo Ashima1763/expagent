@@ -7,6 +7,11 @@
 #
 # Metrics named after a simulator metric (ride_requested, ride_completed, fare,
 # wait_time) are the ones scenarios refer to as primary or guardrail metrics.
+#
+# The `shared-supply` tag marks outcomes that depend on the pool of drivers shared by
+# both arms (completed rides, completion rate, wait time). A rider- or driver-randomized
+# test that moves one of them can leak into control through that pool, so the Planner and
+# Critic treat them as interference-prone (D-033).
 version: 1
 metrics:
   - name: ride_requested
@@ -29,7 +34,7 @@ metrics:
     unit: rides / session
     higher_is_better: true
     owner: marketplace
-    tags: [funnel, north-star]
+    tags: [funnel, north-star, shared-supply]
 
   - name: completion_rate
     label: Completion rate
@@ -43,7 +48,7 @@ metrics:
     guardrail: true
     max_relative_degradation: 0.01
     owner: supply-ops
-    tags: [funnel, supply]
+    tags: [funnel, supply, shared-supply]
 
   - name: fare
     label: Fare per completed ride
@@ -75,4 +80,4 @@ metrics:
     guardrail: true
     max_relative_degradation: 0.02
     owner: supply-ops
-    tags: [supply, rider-experience]
+    tags: [supply, rider-experience, shared-supply]
