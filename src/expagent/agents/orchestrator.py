@@ -214,10 +214,22 @@ class RunResult(BaseModel):
 
 
 @dataclass
-class _State:
-    """Mutable state of one run; only the orchestrator touches it."""
+class RunState:
+    """Mutable state of one run, advanced one stage at a time by :meth:`Orchestrator.step`.
+
+    Attributes:
+        question: The question asked.
+        trace: The run's trace.
+        stages: Stages visited so far; the last one is the current stage.
+        error: Why the run failed, if it did.
+        spec, dataset, request, memo, analyses, critiques, handoffs: What the agents
+            have produced so far.
+    """
 
     question: Question
+    trace: Trace
+    stages: list[Stage]
+    error: str | None = None
     spec: DesignSpec | None = None
     dataset: Dataset | None = None
     request: AnalysisRequest | None = None
@@ -225,6 +237,16 @@ class _State:
     analyses: list[Analysis] = field(default_factory=list)
     critiques: list[Critique] = field(default_factory=list)
     handoffs: list[Handoff] = field(default_factory=list)
+
+    @property
+    def stage(self) -> Stage:
+        """The current stage."""
+        return self.stages[-1]
+
+    @property
+    def finished(self) -> bool:
+        """True once the run is done or has failed."""
+        return self.stage in (Stage.DONE, Stage.FAILED)
 
 
 class Orchestrator:
@@ -253,12 +275,26 @@ class Orchestrator:
         self.config = config if config is not None else PipelineConfig.full()
         self._trace = trace
 
-    def run(self, question: Question | str) -> RunResult:
-        """Answer ``question`` and return everything the run produced."""
+    def start(self, question: Question | str) -> RunState:
+        """A new run of ``question``, at its first stage."""
         if isinstance(question, str):
             question = Question(text=question)
         trace = self._trace if self._trace is not None else Trace()
-        state = _State(question)
+        first = Stage.PLAN if self.config.use_planner else Stage.ANALYZE
+        return RunState(question=question, trace=trace, stages=[first])
+
+    def step(self, state: RunState) -> Stage:
+        """Run the current stage and move to the next; returns the new stage.
+
+        Agent failures move the run to ``failed`` and are recorded on the state.
+
+        Raises:
+            RuntimeError: if the run is already finished, or a stage asks for a move
+                that :data:`TRANSITIONS` doesn't allow (a bug).
+        """
+        stage = state.stage
+        if state.finished:
+            raise RuntimeError(f"the run is already {stage}")
         handlers = {
             Stage.PLAN: self._plan,
             Stage.DATA: self._data,
@@ -266,47 +302,49 @@ class Orchestrator:
             Stage.CRITIQUE: self._critique,
             Stage.REPORT: self._report,
         }
-        stage = Stage.PLAN if self.config.use_planner else Stage.ANALYZE
-        stages = [stage]
-        error = None
-        while stage not in (Stage.DONE, Stage.FAILED):
-            try:
-                following = handlers[stage](state, trace)
-            except _AGENT_ERRORS as exc:
-                error = f"{stage} failed: {type(exc).__name__}: {exc}"
-                trace.record("orchestrator", EventKind.NOTE, error)
-                following = Stage.FAILED
-            if following not in TRANSITIONS[stage]:
-                raise RuntimeError(f"illegal transition {stage} -> {following}")
-            stage = following
-            stages.append(stage)
+        try:
+            following = handlers[stage](state)
+        except _AGENT_ERRORS as exc:
+            state.error = f"{stage} failed: {type(exc).__name__}: {exc}"
+            state.trace.record("orchestrator", EventKind.NOTE, state.error)
+            following = Stage.FAILED
+        if following not in TRANSITIONS[stage]:
+            raise RuntimeError(f"illegal transition {stage} -> {following}")
+        state.stages.append(following)
+        return following
 
-        analyses = tuple(state.analyses)
-        critiques = tuple(state.critiques)
+    def result(self, state: RunState) -> RunResult:
+        """The :class:`RunResult` of a run (finished or not)."""
         decision = None
-        if stage is Stage.DONE and state.memo is not None:
+        if state.stage is Stage.DONE and state.memo is not None:
             decision = state.memo.decision
         return RunResult(
-            question=question,
+            question=state.question,
             config=self.config,
-            stages=tuple(stages),
+            stages=tuple(state.stages),
             spec=state.spec,
             dataset=state.dataset,
-            analyses=analyses,
-            critiques=critiques,
+            analyses=tuple(state.analyses),
+            critiques=tuple(state.critiques),
             memo=state.memo,
             decision=decision,
             handoffs=tuple(state.handoffs),
-            error=error,
-            trace=trace,
+            error=state.error,
+            trace=state.trace,
         )
+
+    def run(self, question: Question | str) -> RunResult:
+        """Answer ``question`` and return everything the run produced."""
+        state = self.start(question)
+        while not state.finished:
+            self.step(state)
+        return self.result(state)
 
     # -- stages ----------------------------------------------------------------------------
 
     def _handoff(
         self,
-        state: _State,
-        trace: Trace,
+        state: RunState,
         sender: AgentName,
         recipient: AgentName,
         payload: BaseModel,
@@ -314,7 +352,7 @@ class Orchestrator:
     ) -> None:
         handoff = Handoff(sender=sender, recipient=recipient, payload=payload, note=note)
         state.handoffs.append(handoff)
-        trace.record(
+        state.trace.record(
             str(sender),
             EventKind.HANDOFF,
             f"{sender} -> {recipient}: {type(payload).__name__}",
@@ -323,24 +361,24 @@ class Orchestrator:
             note=note,
         )
 
-    def _plan(self, state: _State, trace: Trace) -> Stage:
-        planner = PlannerAgent(self.models.planner, self.sql, self.catalog, trace=trace)
+    def _plan(self, state: RunState) -> Stage:
+        planner = PlannerAgent(self.models.planner, self.sql, self.catalog, trace=state.trace)
         state.spec = planner.run(state.question)
         state.request = state.spec.analysis_request(self.catalog)
         if self.config.use_data_agent:
-            self._handoff(state, trace, AgentName.PLANNER, AgentName.DATA, state.spec)
+            self._handoff(state, AgentName.PLANNER, AgentName.DATA, state.spec)
             return Stage.DATA
-        self._handoff(state, trace, AgentName.PLANNER, AgentName.ANALYST, state.request)
+        self._handoff(state, AgentName.PLANNER, AgentName.ANALYST, state.request)
         return Stage.ANALYZE
 
-    def _data(self, state: _State, trace: Trace) -> Stage:
+    def _data(self, state: RunState) -> Stage:
         assert state.spec is not None and state.request is not None
-        agent = DataAgent(self.models.data, self.sql, self.catalog, trace=trace)
+        agent = DataAgent(self.models.data, self.sql, self.catalog, trace=state.trace)
         state.dataset = agent.run(state.spec)
-        self._handoff(state, trace, AgentName.DATA, AgentName.ANALYST, state.dataset)
+        self._handoff(state, AgentName.DATA, AgentName.ANALYST, state.dataset)
         return Stage.ANALYZE
 
-    def _analyze(self, state: _State, trace: Trace) -> Stage:
+    def _analyze(self, state: RunState) -> Stage:
         if state.request is None:  # the baseline: no Planner, read the registered design
             if state.question.experiment_id is None:
                 raise ValueError("without a Planner the question must name its experiment")
@@ -348,18 +386,18 @@ class Orchestrator:
             state.request = AnalysisRequest.from_design(
                 design, self.catalog, question=state.question.text
             )
-        analyst = AnalystAgent(self.models.analyst, self.sql, self.catalog, trace=trace)
+        analyst = AnalystAgent(self.models.analyst, self.sql, self.catalog, trace=state.trace)
         analysis = analyst.run(state.request)
         state.analyses.append(analysis)
         if self.config.use_critic:
-            self._handoff(state, trace, AgentName.ANALYST, AgentName.CRITIC, analysis)
+            self._handoff(state, AgentName.ANALYST, AgentName.CRITIC, analysis)
             return Stage.CRITIQUE
-        self._handoff(state, trace, AgentName.ANALYST, AgentName.REPORTER, analysis)
+        self._handoff(state, AgentName.ANALYST, AgentName.REPORTER, analysis)
         return Stage.REPORT
 
-    def _critique(self, state: _State, trace: Trace) -> Stage:
+    def _critique(self, state: RunState) -> Stage:
         assert state.spec is not None and state.request is not None
-        critic = CriticAgent(self.sql, self.catalog, judge=self.models.judge, trace=trace)
+        critic = CriticAgent(self.sql, self.catalog, judge=self.models.judge, trace=state.trace)
         critique = critic.review(
             state.spec, state.analyses[-1], state.dataset, review_round=len(state.analyses)
         )
@@ -369,12 +407,12 @@ class Orchestrator:
             state.request = state.request.with_feedback(critique.feedback())
             note = "; ".join(str(i.code) for i in critique.open_issues)
             sender, recipient = AgentName.CRITIC, AgentName.ANALYST
-            self._handoff(state, trace, sender, recipient, critique, note=f"revise: {note}")
+            self._handoff(state, sender, recipient, critique, note=f"revise: {note}")
             return Stage.ANALYZE
-        self._handoff(state, trace, AgentName.CRITIC, AgentName.REPORTER, critique)
+        self._handoff(state, AgentName.CRITIC, AgentName.REPORTER, critique)
         return Stage.REPORT
 
-    def _report(self, state: _State, trace: Trace) -> Stage:
+    def _report(self, state: RunState) -> Stage:
         assert state.analyses
         review = None
         if state.critiques:
@@ -383,11 +421,11 @@ class Orchestrator:
                 critiques=tuple(state.critiques),
                 decision=final_decision(state.analyses[-1], state.critiques[-1]),
             )
-        reporter = ReporterAgent(self.models.reporter, trace=trace)
+        reporter = ReporterAgent(self.models.reporter, trace=state.trace)
         state.memo = reporter.run(
             state.analyses[-1], review=review, spec=state.spec, dataset=state.dataset
         )
-        self._handoff(state, trace, AgentName.REPORTER, AgentName.USER, state.memo)
+        self._handoff(state, AgentName.REPORTER, AgentName.USER, state.memo)
         return Stage.DONE
 
 
@@ -397,5 +435,6 @@ __all__ = [
     "Orchestrator",
     "PipelineConfig",
     "RunResult",
+    "RunState",
     "Stage",
 ]

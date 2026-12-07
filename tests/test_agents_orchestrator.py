@@ -146,9 +146,22 @@ class TestFailures:
 
     def test_illegal_transitions_are_bugs(self, sql, monkeypatch):
         orchestrator = Orchestrator(AgentModels.offline(), sql)
-        monkeypatch.setattr(orchestrator, "_plan", lambda state, trace: Stage.REPORT)
+        monkeypatch.setattr(orchestrator, "_plan", lambda state: Stage.REPORT)
         with pytest.raises(RuntimeError, match="illegal transition plan -> report"):
             orchestrator.run(Question(text="q", experiment_id="referral_reward_clean"))
+
+    def test_stepping_one_stage_at_a_time(self, sql):
+        orchestrator = Orchestrator(AgentModels.offline(), sql, config=PipelineConfig.no_critic())
+        state = orchestrator.start(Question(text="q", experiment_id="referral_reward_clean"))
+        assert state.stage is Stage.PLAN and not state.finished
+        assert orchestrator.step(state) is Stage.DATA and state.spec is not None
+        partial = orchestrator.result(state)
+        assert partial.stages == (Stage.PLAN, Stage.DATA) and not partial.succeeded
+        while not state.finished:
+            orchestrator.step(state)
+        assert orchestrator.result(state).decision is Decision.SHIP
+        with pytest.raises(RuntimeError, match="already done"):
+            orchestrator.step(state)
 
     def test_config_validation(self):
         with pytest.raises(ValidationError, match="need the Planner"):
