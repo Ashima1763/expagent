@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,7 +27,7 @@ from expagent.agents.loop import run_tool_loop
 from expagent.agents.messages import Message, Usage
 from expagent.agents.structured import StructuredOutputError, parse_model, schema_instructions
 from expagent.agents.toolkit import warehouse_toolkit
-from expagent.agents.tools import ToolOutcome
+from expagent.agents.tools import ToolOutcome, last_value
 from expagent.agents.trace import Trace
 from expagent.simulator import Decision
 from expagent.stats import LiftTrend, SequentialDecision, SRMResult, TestResult
@@ -40,8 +39,6 @@ from expagent.warehouse import (
     fetch_design,
     metric_test,
 )
-
-ValueT = TypeVar("ValueT")
 
 DEFAULT_GUARDRAIL_TOLERANCE = 0.02
 """Tolerated relative degradation for a guardrail the catalog gives no tolerance for."""
@@ -265,16 +262,6 @@ def _matches(outcome: ToolOutcome, name: str, **arguments: object) -> bool:
     return all(outcome.call.arguments.get(k) == v for k, v in arguments.items())
 
 
-def _last(
-    outcomes: Sequence[ToolOutcome], name: str, kind: type[ValueT], **arguments: object
-) -> ValueT | None:
-    """The value of the most recent successful call of ``name`` with these arguments."""
-    for outcome in reversed(outcomes):
-        if _matches(outcome, name, **arguments) and isinstance(outcome.value, kind):
-            return outcome.value
-    return None
-
-
 class AnalystAgent:
     """Runs the Analyst on a request with an LLM and the warehouse tools.
 
@@ -394,9 +381,9 @@ class AnalystAgent:
             request=request,
             primary=primary,
             guardrails=guardrails,
-            srm=_last(outcomes, "srm_check", SRMResult),
-            trend=_last(outcomes, "daily_lift", LiftTrend, metric=request.primary_metric),
-            interim=_last(
+            srm=last_value(outcomes, "srm_check", SRMResult),
+            trend=last_value(outcomes, "daily_lift", LiftTrend, metric=request.primary_metric),
+            interim=last_value(
                 outcomes, "interim_check", SequentialDecision, metric=request.primary_metric
             ),
             verdict=verdict,

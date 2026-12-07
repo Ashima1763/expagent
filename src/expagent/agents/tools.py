@@ -18,12 +18,14 @@ import re
 import time
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from typing import Any, get_type_hints
+from typing import Any, TypeVar, get_type_hints
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from expagent.agents.messages import TOOL_NAME_PATTERN, Message, ToolCall, ToolSpec
+
+ValueT = TypeVar("ValueT")
 
 DEFAULT_MAX_OUTPUT_CHARS = 8_000
 """Tool output longer than this is cut before it goes back to the model."""
@@ -272,6 +274,26 @@ class ToolRegistry:
         )
 
 
+def last_value(
+    outcomes: Sequence[ToolOutcome], name: str, kind: type[ValueT], **arguments: object
+) -> ValueT | None:
+    """The raw value of the most recent successful call of ``name`` with these arguments.
+
+    Only calls whose arguments include every given ``key=value`` pair, and whose value
+    is an instance of ``kind``, count. Agents use this to build their typed output from
+    what their tools returned.
+    """
+    for outcome in reversed(outcomes):
+        if outcome.is_error or outcome.call.name != name:
+            continue
+        args = outcome.call.arguments
+        if all(args.get(k) == v for k, v in arguments.items()) and isinstance(
+            outcome.value, kind
+        ):
+            return outcome.value
+    return None
+
+
 def _input_model_of(func: Callable[[Any], Any]) -> type[BaseModel]:
     params = list(inspect.signature(func).parameters.values())
     if len(params) != 1:
@@ -290,5 +312,6 @@ __all__ = [
     "Tool",
     "ToolOutcome",
     "ToolRegistry",
+    "last_value",
     "render_output",
 ]

@@ -27,7 +27,9 @@ from expagent.stats import (
     srm_check,
 )
 from expagent.warehouse import (
+    DataReport,
     MetricCatalog,
+    PowerPlan,
     QueryResult,
     ReadOnlySQLTool,
     RegisteredDesign,
@@ -35,6 +37,8 @@ from expagent.warehouse import (
     fetch_daily_moments,
     fetch_design,
     metric_test,
+    plan_power,
+    run_data_checks,
     schema_text,
 )
 
@@ -96,6 +100,17 @@ class InterimArgs(ExperimentArgs):
     metric: str = Field(min_length=1, description="Metric name from the metric catalog.")
     through_day: int = Field(ge=0, description="Last day of data in this interim read.")
     alpha: float = Field(default=0.05, gt=0, lt=0.5, description="Overall significance level.")
+
+
+class PowerPlanArgs(ExperimentArgs):
+    """Arguments of ``power_plan``."""
+
+    metric: str = Field(min_length=1, description="Metric name from the metric catalog.")
+    relative_mde: float = Field(
+        default=0.03, gt=0, lt=1, description="Smallest relative lift worth detecting."
+    )
+    alpha: float = Field(default=0.05, gt=0, lt=0.5, description="Significance level.")
+    power: float = Field(default=0.8, ge=0.5, lt=1, description="Target power.")
 
 
 def _require_experiment(sql: ReadOnlySQLTool, experiment_id: str) -> float:
@@ -291,6 +306,53 @@ def interim_check_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
     )
 
 
+def power_plan_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
+    """``power_plan``: units needed for a lift, against units assigned."""
+
+    def plan(args: PowerPlanArgs) -> PowerPlan:
+        design = fetch_design(sql, args.experiment_id)
+        return plan_power(
+            sql,
+            catalog.get(args.metric),
+            args.experiment_id,
+            relative_mde=args.relative_mde,
+            alpha=args.alpha,
+            power=args.power,
+            treatment_share=design.treatment_share,
+        )
+
+    return Tool(
+        name="power_plan",
+        description=(
+            "Size the test: how many units each arm needs to detect a relative lift in a "
+            "metric with the target power, estimated from pre-period data (or the control "
+            "arm when there is no pre-period), compared with the units actually assigned. "
+            "UNDERPOWERED means a flat result can't rule out a lift of that size."
+        ),
+        input_model=PowerPlanArgs,
+        func=plan,
+    )
+
+
+def data_checks_tool(sql: ReadOnlySQLTool) -> Tool:
+    """``data_checks``: arm sizes and data-quality checks for an experiment."""
+
+    def check(args: ExperimentArgs) -> DataReport:
+        return run_data_checks(sql, args.experiment_id)
+
+    return Tool(
+        name="data_checks",
+        description=(
+            "Profile an experiment's data (units assigned and active, sessions per arm, "
+            "days observed) and run the data-quality checks: sessions match their unit's "
+            "assigned arm, every session's unit is assigned, days are in the planned window, "
+            "outcomes are consistent, both arms have data."
+        ),
+        input_model=ExperimentArgs,
+        func=check,
+    )
+
+
 def warehouse_toolkit(
     sql: ReadOnlySQLTool,
     catalog: MetricCatalog | None = None,
@@ -315,6 +377,8 @@ def warehouse_toolkit(
         metric_test_tool(sql, catalog),
         daily_lift_tool(sql, catalog),
         interim_check_tool(sql, catalog),
+        power_plan_tool(sql, catalog),
+        data_checks_tool(sql),
     ]
     if max_output_chars is None:
         return ToolRegistry(tools)
@@ -327,13 +391,16 @@ __all__ = [
     "InterimArgs",
     "MetricTestArgs",
     "NoArgs",
+    "PowerPlanArgs",
     "RunSQLArgs",
     "daily_lift_tool",
+    "data_checks_tool",
     "describe_experiment_tool",
     "describe_schema_tool",
     "interim_check_tool",
     "list_metrics_tool",
     "metric_test_tool",
+    "power_plan_tool",
     "run_sql_tool",
     "srm_check_tool",
     "warehouse_toolkit",

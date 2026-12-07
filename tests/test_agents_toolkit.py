@@ -42,6 +42,8 @@ EXPECTED_TOOLS = [
     "metric_test",
     "daily_lift",
     "interim_check",
+    "power_plan",
+    "data_checks",
 ]
 
 
@@ -162,6 +164,8 @@ class TestStatsTools:
             ("describe_experiment", {}),
             ("daily_lift", {"metric": "fare"}),
             ("interim_check", {"metric": "fare", "through_day": 3}),
+            ("power_plan", {"metric": "fare"}),
+            ("data_checks", {}),
         ):
             out = run(toolkit, name, experiment_id="nope", **extra)
             assert out.is_error and out.error_type == "UnknownExperimentError"

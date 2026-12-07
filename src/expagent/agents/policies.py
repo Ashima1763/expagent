@@ -18,6 +18,7 @@ Like a model, a policy reads tools' *text* output: the verdict on a summary line
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -240,12 +241,121 @@ class AnalystPolicy:
         }
 
 
+_MDE = re.compile(
+    r"(?:mde|minimum detectable|detect|lift of at least)\D{0,30}?(\d+(?:\.\d+)?)\s*%",
+    re.IGNORECASE,
+)
+
+
+def mde_from_text(text: str, default: float) -> float:
+    """A relative MDE stated in a question ("an MDE of 2%"), or ``default``."""
+    match = _MDE.search(text)
+    if match is None:
+        return default
+    value = float(match.group(1)) / 100
+    return value if 0 < value < 1 else default
+
+
+_STOPWORDS = frozenset(
+    "the and for did does what about with our was were will should can this that from "
+    "into have has its are how why who which when ship test experiment".split()
+)
+
+
+def _words(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {w for w in words if len(w) > 2 and w not in _STOPWORDS}
+
+
+def best_matching_experiment(question: str, listing: str) -> str | None:
+    """The experiment in a ``run_sql`` listing (``experiment_id | hypothesis`` rows)
+    whose id and hypothesis share the most words with the question."""
+    best, best_score = None, 0
+    for line in listing.splitlines()[1:]:
+        parts = [p.strip() for p in line.split(" | ")]
+        if len(parts) < 2:
+            continue
+        score = len(_words(question) & _words(" ".join(parts).replace("_", " ")))
+        if score > best_score:
+            best, best_score = parts[0], score
+    return best
+
+
+class PlannerPolicy:
+    """The Planner's behaviour, as code: find the experiment (from the question's id, or
+    by matching the question against the registered hypotheses), read its design, and
+    size the primary metric for the MDE the question states or ``default_mde``."""
+
+    def __init__(self, *, default_mde: float = 0.03) -> None:
+        self.default_mde = default_mde
+        self.model = POLICY_MODEL + "-planner"
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        """The next step of planning."""
+        question = request_payload(request)
+        text = str(question.get("text", ""))
+        records = tool_records(request)
+        exp = question.get("experiment_id")
+        if exp is None:
+            sql = "SELECT experiment_id, hypothesis FROM experiments ORDER BY experiment_id"
+            calls = next_calls(request, [("run_sql", {"sql": sql})], model=self.model)
+            if calls is not None:
+                return calls
+            listing = next(r for r in records if r.name == "run_sql")
+            exp = best_matching_experiment(text, listing.output or "")
+            if exp is None:
+                note = "No registered experiment matches the question."
+                return finish({"experiment_id": "unknown", "notes": note}, model=self.model)
+        mde = mde_from_text(text, self.default_mde)
+        describe = [("describe_experiment", {"experiment_id": exp})]
+        calls = next_calls(request, describe, model=self.model)
+        if calls is not None:
+            return calls
+        design = next(r for r in records if r.name == "describe_experiment")
+        if design.is_error:
+            return finish({"experiment_id": exp, "notes": design.output or ""}, model=self.model)
+        plan_args = {
+            "experiment_id": exp,
+            "metric": design.data["primary_metric"],
+            "relative_mde": mde,
+        }
+        calls = next_calls(request, [("power_plan", plan_args)], model=self.model)
+        if calls is not None:
+            return calls
+        note = f"Sized the primary metric for a {mde:.1%} lift."
+        return finish(
+            {"experiment_id": exp, "relative_mde": mde, "notes": note}, model=self.model
+        )
+
+
+class DataPolicy:
+    """The Data agent's behaviour, as code: run the data checks and report them."""
+
+    def __init__(self) -> None:
+        self.model = POLICY_MODEL + "-data"
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        """Run ``data_checks``, then say whether they passed."""
+        exp = request_payload(request)["experiment_id"]
+        calls = next_calls(request, [("data_checks", {"experiment_id": exp})], model=self.model)
+        if calls is not None:
+            return calls
+        report = next(r for r in tool_records(request) if r.name == "data_checks")
+        ready = not report.is_error and report.headline.startswith("Data checks passed")
+        note = "All data checks passed." if ready else "Data checks failed; see the report."
+        return finish({"ready": ready, "notes": note}, model=self.model)
+
+
 __all__ = [
     "POLICY_MODEL",
     "AnalystPolicy",
+    "DataPolicy",
+    "PlannerPolicy",
     "ToolRecord",
+    "best_matching_experiment",
     "feedback_codes",
     "finish",
+    "mde_from_text",
     "next_calls",
     "request_payload",
     "tool_records",
