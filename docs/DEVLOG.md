@@ -4,6 +4,29 @@ Newest entries first.
 
 ---
 
+## Day 13: Reporter and orchestrator (2026-12-07)
+
+**Built**
+- `expagent.agents.reporter`: `ReporterAgent` turns the final analysis, its review, the design spec and the dataset into a `DecisionMemo`. The decision comes from `final_decision` and the numbers from the analysis; the model writes a `MemoDraft` (headline, summary, next steps), retried on bad JSON, and the Critic's fixes for blocking issues lead the next steps (D-037). `to_markdown()` renders the decision, the question, a results table (control, treatment, lift, 95% CI and p-value for the primary metric and each guardrail, with breaches marked), the design and data summaries, the issues raised in review, next steps, and how the decision was reached (review rounds, whether the review changed the Analyst's recommendation, steps the agents ran themselves).
+- `expagent.agents.orchestrator`: a typed state machine (`Stage`, `TRANSITIONS`) running Planner → Data → Analyst ⇄ Critic → Reporter, recording a typed `Handoff` for every edge and every model call, tool call and hand-off in a `Trace` (D-038). `PipelineConfig.baseline()`, `no_critic()` and `full(max_revisions)` define the ablations; `AgentModels` gives each agent its own client, with `single()` and `offline()` (every agent on its policy). `RunResult` holds the spec, dataset, every analysis and critique, the memo, the decision, the hand-offs, the error if the run failed, total token usage and the trace.
+- `ReporterPolicy`: a templated draft for offline runs.
+
+**Tests** (26 new, 1,040 total, 2 skipped)
+- Offline pipeline on the four examples under all three configurations (12 runs). The baseline and the no-critic pipeline ship the SRM example and decline the spillover example (because its fare guardrail breaches); the full pipeline returns `iterate` for both after one revision. The clean example ships everywhere. The novelty example (20,000 riders) ships everywhere, because the daily-lift test can't see its novelty at that size (D-029), so this is a known miss.
+- A full run on the SRM example visits plan, data, analyze, critique, analyze, critique, report, done; its seven hand-offs carry a `DesignSpec`, a `Dataset`, two `Analysis` and two `Critique` objects and a `DecisionMemo` in that order; the revision note names SRM; every transition taken is in the table; usage on the result equals the trace's.
+- The review cap with a scripted analyst that always ships: two analyses, decision `iterate`, and the memo says the review changed the decision.
+- Failures: an unknown experiment ends in `plan → failed` with a `PlannerError` and no memo; the baseline without an experiment id fails; a model that runs out of script fails the run; a handler that returns an illegal stage raises; a config with a Critic but no Planner is rejected.
+- Reporter: the spillover memo leads with the switchback fix and marks the breached fare guardrail; a model draft saying "Ship it now!" doesn't change the decision; unparseable drafts raise after the retries.
+- End to end with a separate `ScriptedLLM` per agent, including an analyst whose verdict reacts to the SRM tool output: decision `iterate` with no revision, the untested metrics filled in by the agent, and every script used exactly.
+
+**Decisions:** D-037 (the memo's decision and numbers are fixed before the model writes), D-038 (the orchestrator as an explicit state machine).
+
+**Milestone 4 (multi-agent graph) is complete.**
+
+**Next (Day 14):** the benchmark: about 50 generated scenarios with ground-truth decisions, and scoring for decision accuracy, effect error, CI coverage and problem-detection recall.
+
+---
+
 ## Day 12: Critic agent (2026-12-07)
 
 **Built**

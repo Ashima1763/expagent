@@ -83,7 +83,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 - [x] **M1:** Marketplace simulator with ground-truth effects and injected problems (SRM, novelty, spillover, seasonality), each tested as detectable
 - [x] **M2:** Stats toolkit (Welch t-test, two-proportion z-test, delta-method ratio metrics, power / sample size / MDE, SRM check, A/A simulation, CUPED, group-sequential O'Brien–Fleming and Pocock boundaries, Bonferroni / Holm / Benjamini–Hochberg), checked against scipy, textbook tables and simulation
 - [x] **M3:** Single-agent baseline: agent core (typed messages, provider-agnostic `LLMClient` with Anthropic / OpenAI adapters, `ScriptedLLM`, typed tool registry, tool loop with a trace) and the Analyst agent with SRM, metric, daily-lift (novelty) and interim-boundary tools
-- [ ] **M4:** Full multi-agent graph with Planner, Data, Critic and Reporter
+- [x] **M4:** Full multi-agent graph: Planner (design spec and power plan), Data agent (validation checks), Analyst ⇄ Critic review loop (SRM, peeking, interference, novelty, power, guardrail and multiplicity checks, optional LLM judge) and Reporter (decision memo), run by a typed state machine
 - [ ] **M5:** Evaluation harness, benchmark results and ablations
 - [ ] **M6:** Streamlit demo and write-up
 
@@ -105,9 +105,8 @@ expagent/
 │   ├── simulator/     # synthetic marketplace, ground-truth effects, injected problems
 │   ├── stats/         # stats toolkit: tests, power, SRM, CUPED, sequential, multiplicity
 │   ├── warehouse/     # SQLite warehouse, YAML metric catalog, guarded read-only SQL tool
-│   ├── agents/        # agent core (messages, LLM clients, tools, loop), Planner, Data,
-│   │                  #   Analyst and Critic agents (reporter and orchestrator are next)
-│   └── graph.py       # (planned) orchestration, with an optional LangGraph adapter
+│   ├── agents/        # agent core (messages, LLM clients, tools, loop), the five agents,
+│   │                  #   offline policies and the state-machine orchestrator
 ├── tests/             # pytest suite
 ├── evals/             # (planned) benchmark scenarios and scoring
 └── app/               # (planned) Streamlit demo
