@@ -4,6 +4,36 @@ Newest entries first.
 
 ---
 
+## Day 9: Agent core (2026-12-07)
+
+**Built**
+- `expagent.agents`, the layer every agent will be built on:
+  - `messages`: frozen pydantic types for the conversation between an agent and its model (`Message` with `user` / `assistant` / `tool_result` constructors, `ToolCall`, `ToolSpec`, `LLMRequest`, `LLMResponse`, `StopReason`, `Usage`). `LLMRequest` validates the conversation before it is sent: it starts with a user turn, every tool call is answered exactly once in the turn right after it, tool names are unique and the temperature is in [0, 1] (D-026).
+  - `llm`: the `LLMClient` protocol (one method, `complete(request) -> LLMResponse`).
+  - `adapters`: `AnthropicClient` (Messages API: system field, `tool_use` / `tool_result` blocks with `is_error`, same-role turns merged so all results for one turn arrive together) and `OpenAIClient` (Chat Completions: system message, function tools, JSON-encoded arguments, `ERROR:` prefix for failed results). Both take an injected SDK client or import their SDK lazily, require an explicit model name, normalise stop reasons and usage, and turn arguments that aren't a JSON object into a `parse_error` instead of raising. Importing `expagent.agents` imports neither SDK.
+  - `scripted`: `ScriptedLLM`, a deterministic test double that plays back fixed responses, text replies or functions of the request, records every request, renumbers tool call ids, refuses tools the request didn't offer and estimates token usage; plus `reply`, `tool_use` and `last_tool_results` helpers (D-028).
+  - `tools`: `Tool` (a function with one strict pydantic argument model, whose JSON schema is what the model sees) and `ToolRegistry` (register or decorate, `specs`, `subset` per agent, `execute`). Unknown tools, invalid or unparseable arguments and exceptions inside a tool come back as error outcomes the model can act on; successful outcomes keep the raw value, and long outputs are capped at 8,000 characters with a note (D-027).
+  - `toolkit`: `warehouse_toolkit(sql_tool)` wraps existing, tested code as five tools: `describe_schema`, `list_metrics`, `run_sql` (row limit clamped to the SQL tool's guardrail), `srm_check` (unit counts per arm from the assignment log against the registered split) and `metric_test` (the warehouse-side delta-method test of a catalog metric). Unknown experiments are reported with the list of loaded ones.
+  - `loop`: `run_tool_loop` asks the model, runs its tool calls, feeds the results back and repeats until the model ends its turn, with a cap on model calls (`max_steps`). A reply cut off by `max_tokens` stops the loop without running its possibly incomplete tool calls. Returns a frozen `LoopResult` with the conversation, responses, tool outcomes, total usage and the stop reason.
+  - `structured`: `extract_json` (whole reply, fenced block, or the first decodable object), `parse_model` (raises a `StructuredOutputError` whose message lists the bad fields so it can be sent back as a correction) and `schema_instructions` for prompts.
+  - `handoff` and `trace`: `Handoff[Payload]`, a typed envelope between named agents (`AgentName`), with `Question` as the pipeline's input; and `Trace`, an ordered record of model calls, tool calls and hand-offs with per-agent usage and JSON-lines export.
+
+**Tests** (154 new, 905 total, of which 2 are skipped here because the `anthropic` and `openai` packages aren't installed)
+- Messages: every invalid shape is rejected (tool calls on a user turn, a tool result without its call id, an empty assistant turn, duplicate call ids), and so are conversations with an unanswered call, a result for no call, a result answering twice and a user turn interrupting pending calls. Typed hand-offs round-trip through JSON and reject the wrong payload type, unknown agents and self hand-offs.
+- Adapters: for a conversation with text, parallel tool calls and a failed result, the Anthropic and OpenAI request kwargs equal the documented shapes exactly and are plain JSON; responses parse identically from dicts and from SDK-style attribute objects; every stop and finish reason is mapped; malformed arguments become parse errors; and the full tool loop runs through `AnthropicClient` with a fake SDK client, with tool results arriving as `tool_result` blocks. Building a client with the real SDKs is tested with `pytest.importorskip`.
+- Registry: the decorator infers name, model and description; the spec equals the model's JSON schema; unknown tools, missing, mistyped and extra arguments, parse errors and exceptions inside a tool all come back as error outcomes with the right `error_type`; output is truncated with a note while the raw value is kept.
+- Loop: results are fed back in order, errors reach the model and it can recover, `max_steps` stops a model that never finishes while leaving every call answered, truncated tool calls are never run, refusals and empty replies end cleanly, and the trace records every call and tool result in order.
+- Toolkit: `srm_check` through the tool equals `srm_check_from_assignments` on the simulator's assignment log for rider, driver and city-day designs; `metric_test` through the tool equals the warehouse function for three metrics, and a one-sided test gives half the two-sided p-value; unsafe SQL is refused and the warehouse is unchanged.
+- End to end: a scripted analyst policy (run the SRM check; stop if it fails, otherwise test the primary metric) stops on `surge_banner_srm` after one tool call, and on `referral_reward_clean` returns a lift whose interval covers the 4% ground truth.
+
+**Decisions:** D-026 (one message format, translated at the edge, validated before sending), D-027 (tool failures go back to the model, raw values stay with the caller), D-028 (scripted policies with estimated token counts).
+
+**Not done yet:** the adapters are checked against the APIs' documented shapes, not live calls (that comes with the real-model benchmark on Day 15). The common message format has no images, extended thinking or prompt caching. There are no CUPED, power or sequential tools yet; they will be added with the Analyst, which needs them.
+
+**Next (Day 10):** the Analyst agent, the single-agent baseline: a system prompt, a tool subset (SRM, metric tests, CUPED, guardrails), and a structured analysis output parsed with `parse_model`, tested end to end with `ScriptedLLM`.
+
+---
+
 ## Day 8: Warehouse and metric catalog (2026-12-06)
 
 **Built**
