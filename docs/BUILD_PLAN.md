@@ -29,7 +29,7 @@ The next day to build is the **first unchecked box** below.
 - [x] **Day 10: Analyst agent (single-agent baseline).** Picks and runs the right stats tools for a question and returns a structured analysis.
 
 ## Milestone 4: Multi-agent system
-- [ ] **Day 11: Planner and Data agents.** Hypothesis → design spec (metrics, unit, MDE, duration); design spec → validated SQL and a dataset.
+- [x] **Day 11: Planner and Data agents.** Hypothesis → design spec (metrics, unit, MDE, duration); design spec → validated SQL and a dataset.
 - [ ] **Day 12: Critic agent.** Rule-based checks (SRM, power, peeking, multiplicity, novelty, interference), an LLM-as-judge hook, and a reject/revise loop with a retry cap.
 - [ ] **Day 13: Reporter and orchestrator.** Decision-memo generator (ship / don't ship / iterate) and a state-machine orchestrator connecting Planner → Data → Analyst ⇄ Critic → Reporter, with a full end-to-end test using `ScriptedLLM`.
 

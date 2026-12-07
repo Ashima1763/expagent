@@ -4,6 +4,30 @@ Newest entries first.
 
 ---
 
+## Day 11: Planner and Data agents (2026-12-07)
+
+**Built**
+- `expagent.warehouse.planning`: `plan_power` sizes a catalog metric for a relative MDE from the pre-period's per-unit moments (or the control arm for switchbacks), with the units required and assigned per arm and the MDE the assigned units can detect, as a frozen `PowerPlan` with `adequately_powered` and `summary()` (D-032). `pooled_moments_sql` / `fetch_pooled_moments` give one row of unit moments without an arm split.
+- `expagent.warehouse.validation`: `run_data_checks` returns a `DataReport` (units assigned and active and sessions per arm, days observed) with five named checks, each a count of offending rows: sessions under their unit's assigned arm, sessions from assigned units only, days inside the planned window, consistent outcomes (no fare or wait time without a completed ride, no completion without a request, no negative values), and data in both arms (D-034).
+- The catalog tags completed rides, completion rate and wait time as `shared-supply`.
+- `expagent.agents.planner`: `PlannerAgent` turns a `Question` into a `DesignSpec`: the registered design, the relative MDE (3% unless the question states one), the power plan for the primary metric, the interim flag and `through_day`, and the interference risk, which `interference_risk` decides from the unit and the primary metric's tag (D-033). The model chooses the experiment and the MDE; the plan is recomputed if the model's tool call used other settings, and a plan for a different experiment from the one the question names is refused. `DesignSpec.analysis_request()` builds the Analyst's request.
+- `expagent.agents.data`: `DataAgent` runs the checks (or has them run if the model doesn't), test-runs the primary metric's per-arm moments query (with `day <= :max_day` for interim reads) and returns a `Dataset` that is `ready` only if the model agrees, every check passed and the query returned both arms.
+- Tools `power_plan` and `data_checks`; policies `PlannerPolicy` (uses the question's experiment id, or matches the question against the registered hypotheses; reads an MDE from the question) and `DataPolicy`.
+
+**Tests** (33 new, 994 total, 2 skipped)
+- Planning: for three metrics, the baseline and per-unit SD equal a pandas delta-method estimate on the pre-period rows, the required sizes equal `sample_size_means` and the achievable MDE equals `mde_means`; a smaller MDE needs more units; the switchback falls back to the control arm; pooled moments cover every pre-period unit.
+- Data checks: clean experiments of all three unit types pass with arm counts that match pandas; each of five corruptions (a session under the wrong arm, an unassigned unit, a day outside the window, a completed ride without a fare, a completion without a request) fails exactly the right check; an empty arm fails.
+- Planner: plans for a named experiment and finds one from the question's wording, reads MDEs from five phrasings, flags interference for the spillover example and never for city-day designs, marks a 5-day snapshot as an interim read through day 4, refills a missing or stale power plan, and refuses unknown experiments and plans for the wrong one.
+- Data agent: the clean example is ready with a two-arm analysis query; the interim query stops at day 4; with a corrupted row, a model that says "ready" is overruled and the failed check is named.
+
+**Decisions:** D-032 (power from the pre-period, control-arm fallback), D-033 (interference as a design-level risk), D-034 (the Data agent can't overrule checks; SRM isn't a data check).
+
+**Finding worth recording:** before settling on D-033 I tried to detect spillover from inside a rider-randomized test by comparing control riders with their own pre-period. Across three seeds the drift was between −1.5% and +2% with spillover on and between −0.3% and +2% without it: city-day demand shocks swamp the 1.25% contamination. So interference is flagged by design review, not measured.
+
+**Next (Day 12):** the Critic agent: rule checks for SRM, power, peeking, multiplicity, novelty and interference, an LLM-as-judge hook, and a reject/revise loop with a retry cap.
+
+---
+
 ## Day 10: Analyst agent, the single-agent baseline (2026-12-07)
 
 **Built**
