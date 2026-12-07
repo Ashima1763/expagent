@@ -6,7 +6,7 @@
   :class:`ScriptedLLM` for deterministic tests and the Anthropic and OpenAI adapters in
   :mod:`~expagent.agents.adapters` (optional ``llm`` extra).
 * :class:`ToolRegistry`: typed tools whose argument models are the JSON schema the
-  model sees.
+  model sees; :func:`warehouse_toolkit` wraps the SQL tool and the stats toolkit.
 * :func:`run_tool_loop`: ask the model, run its tool calls, repeat until it is done.
 * :class:`Handoff` and :class:`Trace`: typed messages between agents and a record of
   every step.
@@ -40,6 +40,7 @@ from expagent.agents.structured import (
     parse_model,
     schema_instructions,
 )
+from expagent.agents.toolkit import warehouse_toolkit
 from expagent.agents.tools import Tool, ToolOutcome, ToolRegistry, render_output
 from expagent.agents.trace import EventKind, Trace, TraceEvent
 
@@ -78,4 +79,5 @@ __all__ = [
     "run_tool_loop",
     "schema_instructions",
     "tool_use",
+    "warehouse_toolkit",
 ]
