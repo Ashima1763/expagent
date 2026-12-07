@@ -68,14 +68,25 @@ from expagent.stats.sequential import (
     z_statistic,
 )
 from expagent.stats.srm import SRM_THRESHOLD, SRMResult, srm_check, srm_check_from_assignments
+from expagent.stats.trend import (
+    NOVELTY_ALPHA,
+    DailyLift,
+    LiftTrend,
+    daily_lift,
+    lift_trend,
+    lift_trend_from_moments,
+)
 
 __all__ = [
+    "NOVELTY_ALPHA",
     "SRM_THRESHOLD",
     "AASimulationResult",
     "Alternative",
     "CUPEDResult",
     "CorrectionMethod",
+    "DailyLift",
     "GroupSequentialDesign",
+    "LiftTrend",
     "MetricType",
     "MultipleTestingResult",
     "PowerAnalysis",
@@ -98,11 +109,14 @@ __all__ = [
     "cuped_planning_sd",
     "cuped_theta",
     "cuped_ttest",
+    "daily_lift",
     "delta_method_ratio_test",
     "delta_method_ratio_test_from_moments",
     "group_sequential_design",
     "holm",
     "inflation_factor",
+    "lift_trend",
+    "lift_trend_from_moments",
     "mde_means",
     "mde_proportions",
     "power_means",

@@ -15,10 +15,13 @@ from expagent.warehouse.catalog import (
     default_catalog,
     load_catalog,
 )
+from expagent.warehouse.design import RegisteredDesign, UnknownExperimentError, fetch_design
 from expagent.warehouse.loader import Warehouse, build_warehouse
 from expagent.warehouse.queries import (
     arm_moments_sql,
+    daily_arm_moments_sql,
     fetch_arm_moments,
+    fetch_daily_moments,
     metric_test,
     unit_totals_sql,
 )
@@ -44,16 +47,21 @@ __all__ = [
     "QueryResult",
     "QueryTimeoutError",
     "ReadOnlySQLTool",
+    "RegisteredDesign",
     "SQLGuardrails",
     "SQLToolError",
     "Table",
+    "UnknownExperimentError",
     "UnsafeQueryError",
     "Warehouse",
     "arm_moments_sql",
     "build_warehouse",
     "check_select",
+    "daily_arm_moments_sql",
     "default_catalog",
     "fetch_arm_moments",
+    "fetch_daily_moments",
+    "fetch_design",
     "load_catalog",
     "metric_test",
     "schema_text",

@@ -138,6 +138,7 @@ class Warehouse:
         *,
         pre_period: pd.DataFrame | None = None,
         experiment_id: str | None = None,
+        observed_days: int | None = None,
     ) -> str:
         """Load one simulated experiment (and optionally its pre-period).
 
@@ -152,13 +153,16 @@ class Warehouse:
                 same scenario, loaded into ``pre_period_sessions``.
             experiment_id: Id to store the experiment under; defaults to the scenario
                 name.
+            observed_days: Load only the sessions of the first ``observed_days`` days, a
+                snapshot of a test that is still running. The registered design keeps
+                its planned length, so readers can tell the read is an interim one.
 
         Returns:
             The experiment id.
 
         Raises:
-            ValueError: if the id is already loaded or the pre-period doesn't match the
-                experiment's riders.
+            ValueError: if the id is already loaded, the pre-period doesn't match the
+                experiment's riders, or ``observed_days`` is outside 1..n_days.
         """
         scenario = result.scenario
         exp_id = experiment_id if experiment_id is not None else scenario.name
@@ -175,6 +179,11 @@ class Warehouse:
                 )
 
         m = scenario.marketplace
+        sessions = result.sessions
+        if observed_days is not None:
+            if not 1 <= observed_days <= m.n_days:
+                raise ValueError(f"observed_days must be in 1..{m.n_days}, got {observed_days}")
+            sessions = sessions[sessions["day"] < observed_days]
         experiment = pd.DataFrame(
             {
                 "experiment_id": [exp_id],
@@ -197,7 +206,7 @@ class Warehouse:
             (RIDERS, result.riders),
             (DRIVERS, result.drivers),
             (ASSIGNMENTS, assignments),
-            (SESSIONS, result.sessions),
+            (SESSIONS, sessions),
         ]
         if pre_period is not None:
             frames.append((PRE_PERIOD_SESSIONS, pre_period))
