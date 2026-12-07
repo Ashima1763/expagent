@@ -10,6 +10,12 @@
 * :func:`run_tool_loop`: ask the model, run its tool calls, repeat until it is done.
 * :class:`Handoff` and :class:`Trace`: typed messages between agents and a record of
   every step.
+
+The agents live in their own modules: :mod:`~expagent.agents.planner`,
+:mod:`~expagent.agents.data`, :mod:`~expagent.agents.analyst`,
+:mod:`~expagent.agents.critic` and :mod:`~expagent.agents.reporter`, run together by
+:class:`~expagent.agents.orchestrator.Orchestrator`. :mod:`~expagent.agents.policies`
+holds deterministic stand-ins for a model, for tests and offline runs.
 """
 
 from expagent.agents.handoff import AgentName, Handoff, Question
