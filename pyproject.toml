@@ -23,6 +23,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 
+[project.scripts]
+expagent = "expagent.cli:main"
+
 [project.optional-dependencies]
 llm = ["anthropic>=0.40", "openai>=1.50"]
 langgraph = ["langgraph>=0.2"]
