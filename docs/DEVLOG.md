@@ -4,6 +4,22 @@ Newest entries first.
 
 ---
 
+## Day 17: Release 0.1.0 (2026-12-07)
+
+**Built**
+- The README rewritten around what exists: the results table with its caveat, the architecture as built (agents, their typed outputs and the review loop), what each part contains, a quick start whose commands were run and whose printed decisions are the actual output, structure, limitations and the completed roadmap.
+- Version 0.1.0 in `pyproject.toml` and `expagent.__version__`, a `CHANGELOG.md`, and a release test that the two versions and the `expagent` entry point agree.
+- The design doc's status is now "implemented in v0.1.0".
+- The annotated tag `v0.1.0`.
+
+**Tests** (1 new, 1,079 total; 5 skipped where the optional SDKs, LangGraph and Streamlit aren't installed).
+
+**Milestone 6 (interfaces and write-up) is complete, and so is the build plan.**
+
+**Open after 0.1.0:** benchmark real models through the adapters (the design doc's last open question), a data-based spillover check for switchback or two-level designs, CUPED for ratio metrics, futility boundaries, percentile metrics in the catalog, and a Bayesian A/B module (D-006).
+
+---
+
 ## Day 16: Interfaces (2026-12-07)
 
 **Built**

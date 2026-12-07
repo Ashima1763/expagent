@@ -39,4 +39,4 @@ The next day to build is the **first unchecked box** below.
 
 ## Milestone 6: Demo and release
 - [x] **Day 16: Interfaces.** CLI (`expagent run --scenario …`), a Streamlit demo app (optional extra), and an optional LangGraph adapter for the orchestrator.
-- [ ] **Day 17: Release.** Final README with results, architecture and quick-start; tag `v0.1.0`.
+- [x] **Day 17: Release.** Final README with results, architecture and quick-start; tag `v0.1.0`.

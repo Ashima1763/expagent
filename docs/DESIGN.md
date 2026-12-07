@@ -1,6 +1,6 @@
 # ExpAgent: Design Doc (v0, draft)
 
-**Status:** Draft · **Last updated:** 30 Nov 2026
+**Status:** Implemented in v0.1.0 · **Last updated:** 7 Dec 2026
 
 ## 1. Goal
 Build an agentic system that takes an experimentation question in plain language ("Did the new referral reward increase driver activations?") and produces a statistically sound, reviewable decision memo, with every step traceable.
