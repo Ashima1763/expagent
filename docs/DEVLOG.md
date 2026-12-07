@@ -4,6 +4,32 @@ Newest entries first.
 
 ---
 
+## Day 15: Results and ablations (2026-12-07)
+
+**Built**
+- `expagent.eval.report`: `run_seeds` runs every system on the benchmark generated from each seed (one in-memory warehouse per seed, case ids prefixed with the seed), `accuracy_by_seed`, `tables_markdown`, `plot_results` (two bar charts in the reference categorical palette; matplotlib is imported only here) and `write_results` (scores CSV, tables, figures).
+- `python -m expagent.eval --seeds ... --out ... [--scale] [--per-category]` runs it and prints the summary.
+- `markdown_table` takes `percent_digits`, so lifts are shown to a tenth of a percent.
+- Ran seeds 2026, 2027 and 2028 (150 cases, four systems, about 8 minutes) and wrote `docs/results/` (scores, tables, figures) and `docs/RESULTS.md` (D-041).
+
+**Results** (offline policies, not a language model; details and caveats in `docs/RESULTS.md`)
+- Decision accuracy: full pipeline 90%, naive analyst alone 39%, pipeline without the Critic 39%, thorough analyst alone 73%. Per seed the full pipeline scored 94%, 88% and 88%.
+- The structure alone changes nothing: without the Critic, the Planner's and Data agent's findings are never acted on, so the decisions match the baseline, at 8 model calls per case instead of 3.
+- The Critic fixes every SRM, novelty and spillover case, 15 of 18 early reads and 13 of 18 underpowered tests, with 0.59 revisions per case and never more than one. Beyond what the thorough single analyst achieves, it adds the interference (100% against 0%) and power (72% against 0%) checks, both of which need the Planner's design spec.
+- Cost: the design-level interference rule flags all 6 clean wins on completed rides, which is the full pipeline's whole 10% false-alarm rate on clean cases (D-033).
+- The remaining misses have arguable labels: early reads that crossed their O'Brien–Fleming boundary were shipped (both careful systems allow the early stop), underpowered tests that came out significant by luck were shipped with a winner's-curse warning (estimates 3.5–5.4% against a true 2%), and one driver-randomized clean win was declined by every system after a false-positive guardrail breach.
+- Effects: novelty more than doubles the pooled lift (4.9% against 2.0%, 0% CI coverage) and spillover inflates it by about a third (8.1% against 6.2%, 61% coverage), while clean cases have 94–100% coverage.
+
+**Tests** (6 new, 1,060 total, 2 skipped): seeds are merged with unique ids; accuracy by seed equals the per-case scores; the tables document has every section; results files are written; figures are written when matplotlib is installed (`importorskip`); the command line runs a 9-case benchmark end to end.
+
+**Decisions:** D-041 (three seeds of offline policies; generated tables, hand-written reading). The design doc's question on which model to use where stays open, because no API access was available to run real models.
+
+**Milestone 5 (evaluation harness, benchmark results and ablations) is complete.**
+
+**Next (Day 16):** interfaces: an `expagent` CLI, a Streamlit demo as an optional extra, and an optional LangGraph adapter for the orchestrator.
+
+---
+
 ## Day 14: Benchmark suite (2026-12-07)
 
 **Built**

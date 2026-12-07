@@ -31,6 +31,6 @@ Build an agentic system that takes an experimentation question in plain language
 - [x] ~~Simulator: agent-based or parametric?~~ Parametric (see D-001 in [DECISIONS.md](DECISIONS.md))
 - [x] ~~Bayesian alongside frequentist?~~ Frequentist first, Bayesian as a stretch goal (D-006)
 - [x] ~~Data layer~~: SQLite by default, DuckDB optional (D-003)
-- [ ] Which LLM(s): one strong model, or a cheaper model for the Data agent? Will be benchmarked on Day 15 (the interface is provider-agnostic, D-005)
+- [ ] Which LLM(s): one strong model, or a cheaper model for the Data agent? Still open: the Day 15 benchmark ran on offline policies because the build environment had no API access (D-041). `AgentModels` already lets each agent use its own client, so the comparison needs only API keys and a run of `python -m expagent.eval` with real clients.
 - [x] ~~Scope of the metric catalog for v1~~: ratios of session sums per unit, with simulator metric names, owners and guardrail tolerances (D-024)
 - [x] ~~How to score memo quality~~: v0.1 scores the decision, the effect estimate, its interval and the problems found, not the prose (D-040). A rubric for the memo text is left for when real models are benchmarked.

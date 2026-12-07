@@ -84,7 +84,7 @@ An agent that sounds confident but gets the statistics wrong is worse than no ag
 - [x] **M2:** Stats toolkit (Welch t-test, two-proportion z-test, delta-method ratio metrics, power / sample size / MDE, SRM check, A/A simulation, CUPED, group-sequential O'Brien–Fleming and Pocock boundaries, Bonferroni / Holm / Benjamini–Hochberg), checked against scipy, textbook tables and simulation
 - [x] **M3:** Single-agent baseline: agent core (typed messages, provider-agnostic `LLMClient` with Anthropic / OpenAI adapters, `ScriptedLLM`, typed tool registry, tool loop with a trace) and the Analyst agent with SRM, metric, daily-lift (novelty) and interim-boundary tools
 - [x] **M4:** Full multi-agent graph: Planner (design spec and power plan), Data agent (validation checks), Analyst ⇄ Critic review loop (SRM, peeking, interference, novelty, power, guardrail and multiplicity checks, optional LLM judge) and Reporter (decision memo), run by a typed state machine
-- [ ] **M5:** Evaluation harness, benchmark results and ablations
+- [x] **M5:** Evaluation harness, benchmark results and ablations: 50-case benchmark × 3 seeds; the full pipeline decides correctly in 90% of cases against 39% for the analyst alone (offline policies, see [RESULTS](docs/RESULTS.md))
 - [ ] **M6:** Streamlit demo and write-up
 
 ## Quick start (dev)
