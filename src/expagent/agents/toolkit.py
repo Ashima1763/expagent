@@ -1,10 +1,10 @@
 """Ready-made tools over the warehouse and the stats toolkit.
 
 These wrap code that already exists and is tested (the read-only SQL tool, the metric
-catalog, the SRM check and the warehouse-side delta-method test) so an agent can call
-them by name. Each tool's arguments are a strict pydantic model (unknown fields are
-rejected), and each description says when to use the tool, because that text is all
-the model sees.
+catalog, the registered design, the SRM check, the warehouse-side delta-method test, the
+daily-lift test and group-sequential boundaries) so an agent can call them by name.
+Each tool's arguments are a strict pydantic model (unknown fields are rejected), and
+each description says when to use the tool, because that text is all the model sees.
 
 :func:`warehouse_toolkit` returns a :class:`~expagent.agents.tools.ToolRegistry` with
 all of them; agents take :meth:`~expagent.agents.tools.ToolRegistry.subset` of it.
@@ -15,12 +15,25 @@ from __future__ import annotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from expagent.agents.tools import Tool, ToolRegistry
-from expagent.stats import Alternative, SRMResult, TestResult, srm_check
+from expagent.stats import (
+    Alternative,
+    LiftTrend,
+    SequentialDecision,
+    SRMResult,
+    TestResult,
+    group_sequential_design,
+    lift_trend_from_moments,
+    sequential_test,
+    srm_check,
+)
 from expagent.warehouse import (
     MetricCatalog,
     QueryResult,
     ReadOnlySQLTool,
+    RegisteredDesign,
     default_catalog,
+    fetch_daily_moments,
+    fetch_design,
     metric_test,
     schema_text,
 )
@@ -49,6 +62,13 @@ class ExperimentArgs(_Args):
     experiment_id: str = Field(min_length=1, description="Experiment id, as in experiments.")
 
 
+_THROUGH_DAY = Field(
+    default=None,
+    ge=0,
+    description="Use only days 0..through_day (an interim read); omit for all data.",
+)
+
+
 class MetricTestArgs(ExperimentArgs):
     """Arguments of ``metric_test``."""
 
@@ -57,17 +77,30 @@ class MetricTestArgs(ExperimentArgs):
         default=Alternative.TWO_SIDED, description="Alternative hypothesis."
     )
     alpha: float = Field(default=0.05, gt=0, lt=0.5, description="Significance level.")
+    through_day: int | None = _THROUGH_DAY
+
+
+class DailyLiftArgs(ExperimentArgs):
+    """Arguments of ``daily_lift``."""
+
+    metric: str = Field(min_length=1, description="Metric name from the metric catalog.")
+    early_days: int = Field(
+        default=3, ge=1, le=7, description="Days in the early window compared with the rest."
+    )
+    through_day: int | None = _THROUGH_DAY
+
+
+class InterimArgs(ExperimentArgs):
+    """Arguments of ``interim_check``."""
+
+    metric: str = Field(min_length=1, description="Metric name from the metric catalog.")
+    through_day: int = Field(ge=0, description="Last day of data in this interim read.")
+    alpha: float = Field(default=0.05, gt=0, lt=0.5, description="Overall significance level.")
 
 
 def _require_experiment(sql: ReadOnlySQLTool, experiment_id: str) -> float:
     """The planned treatment share of ``experiment_id``; raises if it isn't loaded."""
-    rows = sql.run(
-        "SELECT treatment_share FROM experiments WHERE experiment_id = ?", (experiment_id,)
-    ).rows
-    if not rows:
-        known = [r[0] for r in sql.run("SELECT experiment_id FROM experiments").rows]
-        raise ValueError(f"no experiment {experiment_id!r}; loaded experiments: {known}")
-    return float(rows[0][0])
+    return fetch_design(sql, experiment_id).treatment_share
 
 
 def run_sql_tool(sql: ReadOnlySQLTool) -> Tool:
@@ -166,6 +199,7 @@ def metric_test_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
             args.experiment_id,
             alpha=args.alpha,
             alternative=args.alternative,
+            max_day=args.through_day,
         )
 
     return Tool(
@@ -178,6 +212,82 @@ def metric_test_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
         ),
         input_model=MetricTestArgs,
         func=run_test,
+    )
+
+
+def describe_experiment_tool(sql: ReadOnlySQLTool) -> Tool:
+    """``describe_experiment``: the registered design and how many days have data."""
+
+    def describe(args: ExperimentArgs) -> RegisteredDesign:
+        return fetch_design(sql, args.experiment_id)
+
+    return Tool(
+        name="describe_experiment",
+        description=(
+            "Get an experiment's registered design: hypothesis, randomization unit, planned "
+            "split, primary and guardrail metrics, planned length, and how many days of "
+            "data exist so far. If fewer days are observed than planned, any read is an "
+            "interim read."
+        ),
+        input_model=ExperimentArgs,
+        func=describe,
+    )
+
+
+def daily_lift_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
+    """``daily_lift``: per-day lifts and the early-vs-late (novelty) test."""
+
+    def run_daily(args: DailyLiftArgs) -> LiftTrend:
+        _require_experiment(sql, args.experiment_id)
+        daily = fetch_daily_moments(
+            sql, catalog.get(args.metric), args.experiment_id, max_day=args.through_day
+        )
+        return lift_trend_from_moments(daily, early_days=args.early_days)
+
+    return Tool(
+        name="daily_lift",
+        description=(
+            "Compute the treatment lift of a metric on each day and test whether the lift "
+            "in the first days differs from the lift afterwards. A FADING LIFT is the "
+            "novelty pattern: the pooled estimate overstates the long-run effect, and the "
+            "later-days lift is the better guide."
+        ),
+        input_model=DailyLiftArgs,
+        func=run_daily,
+    )
+
+
+def interim_check_tool(sql: ReadOnlySQLTool, catalog: MetricCatalog) -> Tool:
+    """``interim_check``: an interim read against O'Brien-Fleming boundaries."""
+
+    def check(args: InterimArgs) -> SequentialDecision:
+        design = fetch_design(sql, args.experiment_id)
+        fraction = (args.through_day + 1) / design.n_days
+        if fraction >= 1:
+            raise ValueError(
+                f"day {args.through_day} is not before the planned end ({design.n_days} "
+                "days); this is a final read, use metric_test"
+            )
+        boundaries = group_sequential_design([fraction, 1.0], alpha=args.alpha)
+        result = metric_test(
+            sql,
+            catalog.get(args.metric),
+            args.experiment_id,
+            alpha=args.alpha,
+            max_day=args.through_day,
+        )
+        return sequential_test([result], boundaries)
+
+    return Tool(
+        name="interim_check",
+        description=(
+            "Judge an interim read (before the planned end) correctly: compares the "
+            "metric's z statistic on the data so far with an O'Brien-Fleming boundary for "
+            "this information fraction. REJECT means the effect is strong enough to stop "
+            "early; CONTINUE means keep the test running, whatever the nominal p-value."
+        ),
+        input_model=InterimArgs,
+        func=check,
     )
 
 
@@ -199,9 +309,12 @@ def warehouse_toolkit(
     tools = [
         describe_schema_tool(),
         list_metrics_tool(catalog),
+        describe_experiment_tool(sql),
         run_sql_tool(sql),
         srm_check_tool(sql),
         metric_test_tool(sql, catalog),
+        daily_lift_tool(sql, catalog),
+        interim_check_tool(sql, catalog),
     ]
     if max_output_chars is None:
         return ToolRegistry(tools)
@@ -209,11 +322,16 @@ def warehouse_toolkit(
 
 
 __all__ = [
+    "DailyLiftArgs",
     "ExperimentArgs",
+    "InterimArgs",
     "MetricTestArgs",
     "NoArgs",
     "RunSQLArgs",
+    "daily_lift_tool",
+    "describe_experiment_tool",
     "describe_schema_tool",
+    "interim_check_tool",
     "list_metrics_tool",
     "metric_test_tool",
     "run_sql_tool",

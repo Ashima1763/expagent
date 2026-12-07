@@ -22,7 +22,7 @@ from expagent.agents import (
     warehouse_toolkit,
 )
 from expagent.simulator import Unit, load_scenario, simulate
-from expagent.stats import srm_check_from_assignments
+from expagent.stats import SequentialStatus, srm_check_from_assignments
 from expagent.warehouse import (
     SQLGuardrails,
     Warehouse,
@@ -33,7 +33,16 @@ from expagent.warehouse import (
 
 EXAMPLES = Path(__file__).parents[1] / "scenarios" / "examples"
 CATALOG = default_catalog()
-EXPECTED_TOOLS = ["describe_schema", "list_metrics", "run_sql", "srm_check", "metric_test"]
+EXPECTED_TOOLS = [
+    "describe_schema",
+    "list_metrics",
+    "describe_experiment",
+    "run_sql",
+    "srm_check",
+    "metric_test",
+    "daily_lift",
+    "interim_check",
+]
 
 
 @pytest.fixture(scope="module")
@@ -147,9 +156,15 @@ class TestStatsTools:
         assert one.p_value == pytest.approx(two.p_value / 2, rel=1e-12)
 
     def test_unknown_experiment_lists_the_loaded_ones(self, toolkit):
-        for name, extra in (("srm_check", {}), ("metric_test", {"metric": "fare"})):
+        for name, extra in (
+            ("srm_check", {}),
+            ("metric_test", {"metric": "fare"}),
+            ("describe_experiment", {}),
+            ("daily_lift", {"metric": "fare"}),
+            ("interim_check", {"metric": "fare", "through_day": 3}),
+        ):
             out = run(toolkit, name, experiment_id="nope", **extra)
-            assert out.is_error and out.error_type == "ValueError"
+            assert out.is_error and out.error_type == "UnknownExperimentError"
             assert "no experiment 'nope'" in out.output and "wh-rider-5" in out.output
 
     def test_unknown_metric_suggests(self, toolkit):
@@ -161,6 +176,66 @@ class TestStatsTools:
         exp = RIDER_EXP
         out = run(toolkit, "metric_test", experiment_id=exp, metric="fare", alpha=0.7)
         assert out.is_error and out.error_type == "invalid_arguments"
+
+
+class TestAnalystTools:
+    def test_describe_experiment(self, toolkit, loaded):
+        _, results = loaded
+        result, _ = results[Unit.DRIVER]
+        out = run(toolkit, "describe_experiment", experiment_id=result.scenario.name)
+        design = out.value
+        assert design.unit == "driver" and design.primary_metric == "ride_completed"
+        assert design.guardrail_metrics == ("wait_time", "fare")
+        assert design.days_observed == design.n_days == 14 and design.complete
+        assert out.output.splitlines()[0] == design.summary()
+
+    def test_metric_test_through_day(self, toolkit, sql):
+        out = run(
+            toolkit, "metric_test", experiment_id=RIDER_EXP, metric="fare", through_day=6
+        )
+        expected = metric_test(sql, CATALOG.get("fare"), RIDER_EXP, max_day=6)
+        assert out.value == expected
+        full = run(toolkit, "metric_test", experiment_id=RIDER_EXP, metric="fare").value
+        assert full.n_control > expected.n_control or full.n_treatment > expected.n_treatment
+
+    def test_daily_lift(self, toolkit):
+        out = run(toolkit, "daily_lift", experiment_id=RIDER_EXP, metric="ride_requested")
+        trend = out.value
+        assert len(trend.days) == 14 and trend.early_days == 3
+        assert out.output.splitlines()[0] == trend.summary()
+        short = run(
+            toolkit, "daily_lift", experiment_id=RIDER_EXP, metric="ride_requested", through_day=6
+        ).value
+        assert len(short.days) == 7
+
+    def test_interim_check_uses_the_information_fraction(self, toolkit, sql):
+        out = run(
+            toolkit,
+            "interim_check",
+            experiment_id=RIDER_EXP,
+            metric="ride_requested",
+            through_day=6,
+        )
+        decision = out.value
+        look = decision.looks[0]
+        assert look.information_fraction == pytest.approx(7 / 14)
+        # The O'Brien-Fleming boundary at half the information (two-sided 0.05).
+        assert look.z_boundary == pytest.approx(2.963, abs=2e-3)
+        interim = metric_test(sql, CATALOG.get("ride_requested"), RIDER_EXP, max_day=6)
+        assert look.z == pytest.approx(interim.statistic)
+        assert decision.status in (SequentialStatus.REJECT, SequentialStatus.CONTINUE)
+        crossed = abs(look.z) >= look.z_boundary
+        assert (decision.status is SequentialStatus.REJECT) == crossed
+
+    def test_interim_check_refuses_a_final_read(self, toolkit):
+        out = run(
+            toolkit,
+            "interim_check",
+            experiment_id=RIDER_EXP,
+            metric="ride_requested",
+            through_day=13,
+        )
+        assert out.is_error and "final read" in out.output
 
 
 def test_output_cap_is_configurable(sql):
