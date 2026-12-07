@@ -346,11 +346,49 @@ class DataPolicy:
         return finish({"ready": ready, "notes": note}, model=self.model)
 
 
+class ReporterPolicy:
+    """The Reporter's behaviour, as code: a templated headline and summary built from
+    the material it is given (the decision, the analysis summary and the issues)."""
+
+    def __init__(self) -> None:
+        self.model = POLICY_MODEL + "-reporter"
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        """Write the memo draft."""
+        material = request_payload(request)
+        decision = material["decision"]
+        analysis = str(material.get("analysis", ""))
+        lines = analysis.splitlines()
+        primary = next((ln for ln in lines if ln.startswith("Primary:")), "")
+        rationale = next((ln for ln in lines if ln.startswith("Rationale:")), "")
+        issues = [str(i).split(":", 1)[0] for i in material.get("issues", [])]
+        if decision == "ship":
+            headline = (
+                "Ship: the primary metric improved significantly and no guardrail breached."
+            )
+            steps = ["Roll out gradually and keep monitoring the guardrails."]
+        elif decision == "dont_ship":
+            if "BREACHED" in analysis or "GUARDRAIL" in issues:
+                headline = "Don't ship: a guardrail degraded beyond its tolerance."
+            else:
+                headline = "Don't ship: the primary metric didn't improve significantly."
+            steps = ["Record the result and close the experiment."]
+        else:
+            reasons = ", ".join(dict.fromkeys(issues)) or "the evidence is not conclusive"
+            headline = f"Iterate: the test can't support a decision yet ({reasons})."
+            steps = []
+        summary = " ".join(part for part in (primary, rationale) if part) or analysis
+        return finish(
+            {"headline": headline, "summary": summary, "next_steps": steps}, model=self.model
+        )
+
+
 __all__ = [
     "POLICY_MODEL",
     "AnalystPolicy",
     "DataPolicy",
     "PlannerPolicy",
+    "ReporterPolicy",
     "ToolRecord",
     "best_matching_experiment",
     "feedback_codes",
