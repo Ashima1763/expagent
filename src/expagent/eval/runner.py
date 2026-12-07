@@ -167,7 +167,13 @@ def run_benchmark(
     return BenchmarkReport(tuple(cases), tuple(systems), tuple(scores))
 
 
-def markdown_table(frame: pd.DataFrame, *, percent: Sequence[str] = (), digits: int = 3) -> str:
+def markdown_table(
+    frame: pd.DataFrame,
+    *,
+    percent: Sequence[str] = (),
+    digits: int = 3,
+    percent_digits: int = 0,
+) -> str:
     """A GitHub Markdown table, formatting ``percent`` columns as percentages.
 
     Written here so the core package doesn't need ``tabulate``.
@@ -183,7 +189,7 @@ def markdown_table(frame: pd.DataFrame, *, percent: Sequence[str] = (), digits: 
                 if pd.isna(value):
                     cells.append("–")
                 elif column in percent:
-                    cells.append(f"{value:.0%}")
+                    cells.append(f"{value:.{percent_digits}%}")
                 else:
                     cells.append(f"{value:.{digits}g}")
             else:
