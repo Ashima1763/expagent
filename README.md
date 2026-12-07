@@ -105,8 +105,8 @@ expagent/
 │   ├── simulator/     # synthetic marketplace, ground-truth effects, injected problems
 │   ├── stats/         # stats toolkit: tests, power, SRM, CUPED, sequential, multiplicity
 │   ├── warehouse/     # SQLite warehouse, YAML metric catalog, guarded read-only SQL tool
-│   ├── agents/        # agent core (messages, LLM clients, tools, loop), Planner, Data
-│   │                  #   and Analyst agents (critic and reporter are next)
+│   ├── agents/        # agent core (messages, LLM clients, tools, loop), Planner, Data,
+│   │                  #   Analyst and Critic agents (reporter and orchestrator are next)
 │   └── graph.py       # (planned) orchestration, with an optional LangGraph adapter
 ├── tests/             # pytest suite
 ├── evals/             # (planned) benchmark scenarios and scoring

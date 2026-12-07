@@ -4,6 +4,27 @@ Newest entries first.
 
 ---
 
+## Day 12: Critic agent (2026-12-07)
+
+**Built**
+- `expagent.agents.critic`:
+  - `Issue` (code, severity, message, fix, the decision the evidence requires, whether the analysis already reaches it), `Critique` (issues blocking-first in a fixed priority order, open issues, an approve/revise verdict, feedback lines, and the Critic's own SRM, daily-lift and interim results).
+  - `CriticAgent.review(spec, analysis, dataset)` runs nine checks: DATA_QUALITY (the Data agent's report), SRM (recomputed from the assignment log), PEEKING (interim reads against an O'Brien–Fleming boundary at the observed information fraction; a crossed boundary is only a warning), INTERFERENCE (shared-supply designs with a significant effect; a warning on a null), NOVELTY (the daily-lift test on the primary metric, recomputed), UNDERPOWERED (a flat result from a test too small for the MDE; a winner's-curse warning on a significant one), GUARDRAIL, UNSUPPORTED_SHIP and MULTIPLICITY (Holm over the non-guardrail metrics a ship rests on, with the non-primary p-values recomputed from the warehouse) (D-035, D-036).
+  - An LLM-as-judge hook: an optional judge model sees the design, the analysis and the issues already raised, and returns extra issues as JSON; they are warnings unless marked blocking with a decision, and an unparseable judge reply becomes a warning.
+  - `review_loop` (analyse, review, send the open issues back as feedback, up to `max_revisions`) returning a `ReviewResult` with every round, and `final_decision`, which keeps the Analyst's recommendation unless a blocking issue is still open, in which case the most serious one decides.
+
+**Tests** (20 new, 1,014 total, 2 skipped)
+- Every rule on real simulated data: the clean example is approved with no issues; SRM blocks the naive ship and is resolved by the thorough analysis; a 3-day snapshot is blocked for peeking (z = 3.07 against a boundary of 4.70) while a 6-day snapshot that crossed its boundary only warns; the spillover example's significant effect raises INTERFERENCE and, with a ship, GUARDRAIL; a flat rider-level test on completed rides warns about interference and blocks as underpowered; a significant result planned for a 0.5% MDE warns about the winner's curse; a novelty test (40,000 riders) is blocked for the naive analyst and approved for the thorough one; shipping a flat result is UNSUPPORTED_SHIP; a ship resting on a marginal primary (p = 0.04) plus an unrelated metric fails Holm (adjusted 0.08), while one metric of evidence or a guardrail among it doesn't count as a family; a failed data report blocks.
+- Ordering and decisions: issues are blocking-first in priority order; with interference and a breached guardrail both open the decision is `iterate`, and without the interference flag it is `dont_ship`; with no critique the recommendation stands.
+- Revise loop: the naive analyst is corrected in one revision on the SRM example (its second request carries the SRM feedback); the clean example needs none; a stubborn scripted analyst hits the cap after three rounds and the open SRM issue decides; with no revisions allowed, the critique still decides.
+- Judge: a blocking issue with a decision blocks, its prompt includes the analysis, its usage and call are recorded in the trace; blocking without a decision, an unparseable reply, and an empty list don't block.
+
+**Decisions:** D-035 (each blocking issue names the decision the evidence allows; priority order; retry cap), D-036 (underpowered applies to flat results; interim reads use the observed information fraction).
+
+**Next (Day 13):** the Reporter (decision memo) and the state-machine orchestrator connecting Planner → Data → Analyst ⇄ Critic → Reporter, with an end-to-end test.
+
+---
+
 ## Day 11: Planner and Data agents (2026-12-07)
 
 **Built**
@@ -22,7 +43,7 @@ Newest entries first.
 
 **Decisions:** D-032 (power from the pre-period, control-arm fallback), D-033 (interference as a design-level risk), D-034 (the Data agent can't overrule checks; SRM isn't a data check).
 
-**Finding worth recording:** before settling on D-033 I tried to detect spillover from inside a rider-randomized test by comparing control riders with their own pre-period. Across three seeds the drift was between −1.5% and +2% with spillover on and between −0.3% and +2% without it: city-day demand shocks swamp the 1.25% contamination. So interference is flagged by design review, not measured.
+**Finding worth recording:** before settling on D-033 I tried to detect spillover from inside a rider-randomized test by comparing control riders with their own pre-period. Across three seeds the drift in completed rides was between −1.5% and +0.6% with spillover on and between −0.3% and +2.0% without it: city-day demand shocks swamp the 1.25% contamination. So interference is flagged by design review, not measured.
 
 **Next (Day 12):** the Critic agent: rule checks for SRM, power, peeking, multiplicity, novelty and interference, an LLM-as-judge hook, and a reject/revise loop with a retry cap.
 
